@@ -103,7 +103,7 @@ export default function CalendarPage() {
 
   return (
     <div>
-      <h1>カレンダー</h1>
+      <h1>予定</h1>
       <Calendar scheduledDatesSet={scheduledDatesSet} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
       {/* 予定一覧 */}
       <div>{schedulesContent}</div>
