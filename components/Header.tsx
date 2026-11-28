@@ -1,7 +1,11 @@
-// ⭐️ここはナビゲーションがあるヘッダー
+// ⭐️ここはナビゲーションとサインアウトがあるヘッダー
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
+import Button from "./Button";
+import { useState } from "react";
+import { signOut } from "firebase/auth";
+import { auth } from "@/lib/firebase";
 
 // ナビゲーションのリンク一つ一つに型をつける
 type NavigationItem = {
@@ -20,6 +24,16 @@ const NAVIGATION_ITEMS: NavigationItem[] = [
 
 export default function Header() {
   const currentSegment = useSelectedLayoutSegment();
+  const [error, setError] = useState("");
+
+  const handleSignOut = async () => {
+    setError("");
+    try {
+      await signOut(auth);
+    } catch {
+      setError("サインアウトに失敗しました")
+    }
+  }
 
   return (
     // (protected)/layout.tsxから使う前提→useSelectedLayoutSegmentが、呼んだレイアウトの1つ下の区分を返すため、それを使って今いるページの比較ができるから
@@ -43,6 +57,8 @@ export default function Header() {
           })}
         </ul>
       </nav>
+      {error && <p>{error}</p>}
+      <Button variant="secondary" type="button" onClick={handleSignOut}>サインアウト</Button>
     </header>
   )
 }
