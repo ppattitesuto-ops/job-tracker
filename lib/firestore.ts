@@ -123,17 +123,17 @@ export async function deleteSchedule(uid: string, id: string): Promise<void> {
 export async function getSchedules(uid: string): Promise<Schedule[]> {
   // どの場所からデータを取得するか指定
   const schedulesRef = collection(db, "users", uid, "schedules");
-  // 予定を取得する際にdateが古い順になるように指定→カレンダーや一覧では日付が時間の流れと同じ向きに並んだ方が読みやすいから
-  // 同じ日の中の開始時刻の順は、取ってきた後に並べ替える（dateとstartTimeの両方で並べると、DBで組み合わせの索引が要るため）
-  const schedulesQuery = query(schedulesRef, orderBy("date", "asc"));
   // 実際に予定を取得する
-  const snapshot = await getDocs(schedulesQuery);
+  const snapshot = await getDocs(schedulesRef);
   // Firebaseから取得したドキュメントはIDとDATAが別々になっているため、mapで一つのオブジェクトにする
   // docsはFirebaseが決めたプロパティ
-  return snapshot.docs.map((doc) => ({
+  const schedules = snapshot.docs.map((doc) => ({
     id: doc.id,
     ...(doc.data() as ScheduleInput),
   }));
+  // getCompanySchedulesと同じように関数の中で並べ替えを行う
+  // 日付と開始時刻の古い順にする。カレンダーや一覧では、時間の流れと同じ向きに並んだ方が読みやすいから
+  return sortDateAndStartTimeSchedules(schedules);
 }
 
 // 企業の予定一覧を取得する関数
@@ -147,6 +147,6 @@ export async function getCompanySchedules(uid: string, companyId: string): Promi
     id: doc.id,
     ...(doc.data() as ScheduleInput),
   }));
-  // 日付と時間を並べ替えた予定を返す
+  // 日付と開始時刻の順に並べた予定を返す
   return sortDateAndStartTimeSchedules(companySchedules);
 }
