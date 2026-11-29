@@ -2,10 +2,11 @@
 
 import Button from "@/components/Button";
 import { useAuth } from "@/contexts/AuthContext";
-import { deleteCompany, getCompany, updateCompanyStatus } from "@/lib/firestore";
+import { deleteCompany, getCompany, getCompanySchedules, updateCompanyStatus } from "@/lib/firestore";
 import { isHttpUrl } from "@/lib/validation";
 import { COMPANY_STATUSES } from "@/types/company";
 import type { Company, CompanyStatus } from "@/types/company";
+import type { Schedule } from "@/types/schedule";
 import Link from "next/link";
 // useParams(クライアントコンポーネントでしか使えない)は、今のURLの動的な部分を取るためのフック。返り値：{id: 123}などのオブジェクトになる。値の型：string | string[] | undefined
 import { useParams, useRouter } from "next/navigation";
@@ -14,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 export default function CompanyPage() {
 
   const [company, setCompany] = useState<Company | null>(null);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -41,15 +43,18 @@ export default function CompanyPage() {
     const load = async () => {
       setError("");
       try {
-        setCompany(await getCompany(user.uid, paramsId));
+        const [companyData, schedulesData] =
+          await Promise.all([getCompany(user.uid, paramsId), getCompanySchedules(user.uid, paramsId)]);
+        setCompany(companyData);
+        setSchedules(schedulesData);
       } catch {
-        setError("企業データの取得に失敗しました");
+        setError("データの取得に失敗しました");
       } finally {
         setLoading(false);
       }
     }
     load();
-    // 企業データの取得はuser,paramsIdの両方に依存している。結果として、同じルート内の遷移でもuseEffectが発火するようになった。
+    // 企業と予定データの取得はuser,paramsIdの両方に依存している。結果として、同じルート内の遷移でもuseEffectが発火するようになった。
   }, [user, paramsId]);
 
   // eはイベントオブジェクトを表す。handleSelectが置かれたイベントを受け取る。→e.target.valueでe(イベント全体)target(イベントが起きた要素、今回は<select>)value(その要素の現在の値、optionで選ばれた値)
@@ -134,6 +139,35 @@ export default function CompanyPage() {
     jobUrlContent = <a href={company.jobUrl} target="_blank" rel="noopener noreferrer">{company.jobUrl}</a>;
   }
 
+  // 予定一覧の表示を出し分ける
+  let schedulesContent;
+  // 予定が一件もない場合
+  // 予定の登録リンクはエンプティステートの時に出せば、そのまま予定を登録する流れにできる
+  if (schedules.length === 0) {
+    schedulesContent = (
+      <div>
+        <p>この企業の予定はまだありません</p>
+        <Link href="/schedule/new">予定を登録する</Link>
+      </div>
+    );
+    // 予定がある場合
+    // ヘッダーの予定から予定ページへ飛んで、予定の登録リンクから登録画面に行けるため、ここでは登録リンクを出さない
+  } else {
+    schedulesContent = (
+      <ul>
+        {schedules.map((schedule) => {
+          return (
+            <li key={schedule.id}>
+              {/* 企業名はページにすでにあるのでいらない */}
+              <Link href={`/schedule/${schedule.id}`}>{schedule.date}・{schedule.startTime}〜{schedule.endTime}・{schedule.type}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <div>
       <h1>企業情報の詳細</h1>
@@ -193,6 +227,8 @@ export default function CompanyPage() {
         <dt>メモ</dt>
         <dd>{company.memo}</dd>
       </dl>
+      <h2>予定一覧</h2>
+      <div>{schedulesContent}</div>
     </div>
   );
 }
