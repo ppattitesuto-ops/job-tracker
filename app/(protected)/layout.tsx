@@ -1,5 +1,6 @@
 "use client";
 
+import Header from "@/components/Header";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -24,6 +25,11 @@ export default function ProtectedLayout({ children }: { children: ReactNode }) {
   if (loading) return <div>ログイン状態を確認しています</div>;
   // ユーザー情報がnullなら何も表示しない→loginページに飛ぶ
   if (!user) return null;
-  // ローディングがfalseでユーザー情報があるならprotectedに包まれたもの（children)を表示する
-  return <>{children}</>;
+  // ローディングがfalseでユーザー情報があるならヘッダーと、protectedに包まれたページを表示する
+  return (
+    <>
+      <Header/>
+      {children}
+    </>
+  )
 }

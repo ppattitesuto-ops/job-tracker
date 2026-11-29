@@ -562,10 +562,10 @@
       誤解の記録こそが、後から見返したときに最も価値を持つため。
     </p>
     <div class="meta">
-      <span>最終更新 <b>2026-11-23</b></span>
-      <span>エントリ <b>134</b></span>
-      <span>決定記録 <b>67</b></span>
-      <span>進捗 <b>フェーズ3：登録の入口の修正 → アプリ全体のナビゲーション（PR3-4）へ</b></span>
+      <span>最終更新 <b>2026-11-29</b></span>
+      <span>エントリ <b>138</b></span>
+      <span>決定記録 <b>72</b></span>
+      <span>進捗 <b>フェーズ3：アプリ全体のナビゲーション（PR3-4） → 企業との紐付け（PR4）へ</b></span>
     </div>
   </header>
 
@@ -706,6 +706,10 @@
       <li><a href="#e132">変更の持ち越しと、コミットの種別・言葉の選び方</a></li>
       <li><a href="#e133">登録の入口が、エンプティステートの中にしか無かった</a></li>
       <li><a href="#e134"><code>main</code> の上での <code>push</code> と、ブランチの作り忘れ</a></li>
+      <li><a href="#e135">ナビゲーションは「場所」を並べる：何を置き、何と呼ぶか</a></li>
+      <li><a href="#e136">今いる区分を示す：<code>useSelectedLayoutSegment</code> と <code>aria-current</code></a></li>
+      <li><a href="#e137">サインアウトをヘッダーへ：ホームをサーバーコンポーネントにする</a></li>
+      <li><a href="#e138">コミットの目的としたこと、本番のデータ、Vercel の URL</a></li>
     </ol>
   </nav>
 
@@ -9120,6 +9124,232 @@ hint: Updates were rejected because the remote contains work that you do not hav
       </div>
     </article>
 
+    <!-- 135 -->
+    <article class="entry" id="e135">
+      <div class="entry-no">135</div>
+      <div class="entry-body">
+        <h2>ナビゲーションは「場所」を並べる：何を置き、何と呼ぶか</h2>
+
+        <p>
+          ナビゲーションは、アプリの<strong>主な場所（ページの区分）の間を移動する</strong>ための、決まったリンクの集まり。上に横一列（ヘッダー）か、左に縦一列（サイドバー）が多い。<strong>どのページにも、同じ場所に、同じ並びで出て</strong>、「今どこにいて、ほかにどこへ行けるか」を示す。HTML には <code>&lt;nav&gt;</code> があり、スクリーンリーダーは <code>&lt;nav&gt;</code> へ一気に移動できる。
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col"></th><th scope="col">ナビゲーション</th><th scope="col">登録のリンク・サインアウト</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">表すもの</th><td><strong>場所</strong>（どこへ行けるか）</td><td><strong>操作</strong>（ここで何ができるか）</td></tr>
+              <tr><th scope="row">出る所</th><td>全ページ、いつも同じ</td><td>登録はそのページの中だけ。サインアウトはヘッダーの中だが、場所の並びの<strong>外</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          たとえると、ナビゲーションはデパートの<strong>フロア案内</strong>で、登録のリンクはその売り場の<strong>レジ</strong>。並べるのはホーム・企業・予定。振り返り（<code>/reviews</code>）は<strong>まだページが無い</strong>ので、置くと本番の全ページに 404 へのリンクが出る（決定記録48と同じ理由）。フェーズ4で足す。
+        </p>
+
+        <div class="note check">
+          <div class="note-label">リンクの文と、押した先の見出しをそろえる</div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">ページ</th><th scope="col">ナビゲーションの文</th><th scope="col">見出し（<code>&lt;h1&gt;</code>）</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>/</code></th><td>ホーム</td><td>（無かった）→ <strong>ホーム</strong></td></tr>
+                <tr><th scope="row"><code>/companies</code></th><td>企業</td><td>応募企業一覧（見出しを短くした形）</td></tr>
+                <tr><th scope="row"><code>/schedule</code></th><td>予定</td><td>カレンダー → <strong>予定</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            そろっていると、押した後に<strong>どこに来たか</strong>がすぐ分かる。ナビゲーションの文は短い方が並べやすい。カレンダーは予定を見せるための<strong>形</strong>で、ページが扱うのは<strong>予定</strong>なので見出しごと変えた。ホームは GitHub などの実際の例を見て決めた。
+            名前を変えると、ほかの「〜へ戻る」の文（予定の詳細・編集の「カレンダーへ戻る」、<code>error.tsx</code> の「ダッシュボードへ戻る」）も合わなくなるので合わせた。書いたときには正しかった文なので、<code>fix</code> ではなく、ナビゲーションを入れるための <code>feat</code>。
+            ホームの仮の文「ここはダッシュボードになる予定」は、見出しと名前が2つになるので、<strong>何が表示されるか</strong>（仕様書 3-5 の3つ）を書く文に変えた。
+          </p>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正：同じ基準を、場所によって違うふうに当てはめた</div>
+          <dl class="wrong-right">
+            <dt>リンクは「予定」にし、見出しも「予定」に変える。一方、リンクは「ホーム」で、見出しは「ダッシュボード」のままにする（表すことが同じならよい）</dt>
+            <dd>
+              「リンクの文と見出しをそろえる」という基準で予定の見出しを変えたのに、ホームでは基準から外れていた。「表すことが同じならよい」なら、カレンダーの見出しも変えなくてよかったことになる。
+              <strong>2つの判断が同じ基準で説明できる</strong>ように、ホームの見出しも「ホーム」にした。仕様書と CLAUDE.md では「ダッシュボード」、画面では「ホーム」と、<strong>作る人の言葉と利用者の言葉</strong>が分かれる（仕様書は書き換えない）
+            </dd>
+            <dt>リンクの文を「トップページ」にする</dt>
+            <dd>「トップページ」は<strong>サイトの中の位置</strong>を表す言葉で、<strong>何がある画面か</strong>を表さない。ほかの文（企業・予定）と種類がそろわない</dd>
+          </dl>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正（講師側）</div>
+          <dl class="wrong-right">
+            <dt>仕様書と<strong>コード</strong>では「ダッシュボード」のまま</dt>
+            <dd>
+              PR の本文を書くときに <code>grep</code> で探すと、ホームの部品の名前は<strong>最初から <code>Home</code></strong>で、コードに残る「ダッシュボード」は <code>types/company.ts</code> のコメント1か所だけだった。「ダッシュボード」と呼んでいるのは<strong>仕様書と CLAUDE.md</strong>。確かめずに書いたものを、この記録（エントリ135・決定記録69）にもそのまま残していたので直した
+            </dd>
+          </dl>
+        </div>
+      </div>
+    </article>
+
+    <!-- 136 -->
+    <article class="entry" id="e136">
+      <div class="entry-no">136</div>
+      <div class="entry-body">
+        <h2>今いる区分を示す：<code>useSelectedLayoutSegment</code> と <code>aria-current</code></h2>
+
+        <p>
+          詳細や登録のページにいても、どの区分にいるか分かるように、<strong>その区分の下なら全部</strong>を今いる区分とする（ホームだけ完全一致）。比べ方を決める前に、<code>(protected)/layout.tsx</code> で2つのフックの値を <code>console.log</code> で出して確かめた（資料の表はルートグループが無い例なので）。
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">開いた URL</th><th scope="col"><code>usePathname()</code></th><th scope="col"><code>useSelectedLayoutSegment()</code></th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>/</code></th><td><code>/</code></td><td><code>null</code></td></tr>
+              <tr><th scope="row"><code>/companies</code></th><td><code>/companies</code></td><td><code>companies</code></td></tr>
+              <tr><th scope="row"><code>/companies/（ID）</code></th><td><code>/companies/（ID）</code></td><td><code>companies</code></td></tr>
+              <tr><th scope="row"><code>/schedule/new</code></th><td><code>/schedule/new</code></td><td><code>schedule</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          ルートグループの名前 <code>(protected)</code> は値に出なかった。<code>usePathname</code> で比べると、ホームの完全一致の特別扱いと、「<code>/companies</code> と同じか、<code>/companies/</code> で始まるか」の2つの条件が要る（<code>/companies/</code> だけでは一覧そのものが入らない）。<code>useSelectedLayoutSegment</code> なら区分の名前と比べるだけなので、こちらにした。
+          「<strong>呼んだレイアウトの1つ下</strong>」の値なので、<code>(protected)/layout.tsx</code> から使う前提をコメントに書いた。
+          実験のフックは<strong>早期リターンより上</strong>で呼んだ。React はフックを毎回同じ順番・同じ数で呼ぶ前提なので、早期リターンの下だと、読み込み中と読み込み後で呼ぶ数が変わって止まる。
+        </p>
+
+        <div class="note check">
+          <div class="note-label"><code>aria-current</code> の値</div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">値</th><th scope="col">伝える意味</th><th scope="col"><code>/companies/abc</code> で「企業」に付けると</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>"page"</code></th><td>行き先が<strong>今のページそのもの</strong></td><td>行き先（<code>/companies</code>）は今のページではないので、<strong>事実と違う</strong></td></tr>
+                <tr><th scope="row"><code>"true"</code>（採用）</th><td>この並びの中で<strong>今いる項目</strong></td><td>正しい</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            違いは<strong>動き</strong>ではなく、スクリーンリーダーが<strong>何と読み上げるか</strong>（伝える意味が正確か）。
+            JSX の <code>{true}</code>（真偽値）も <code>"true"</code>（文字列）も、HTML では同じ <code>aria-current="true"</code> になる（属性の値はいつも文字列）。決まった言葉から選ぶ値なので、文字列で書いた。
+            <strong><code>false</code> を渡すと <code>aria-current="false"</code> と書き出され、属性は消えない</strong>。今いる区分でないリンクには <code>undefined</code> を渡して属性ごと出さない（<code>aria-describedby</code> と同じ書き方）。<code>aria-</code> で始まる属性は、<code>className</code> と違ってハイフンのまま書く。
+          </p>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">見た目：色の差だけに頼らない</div>
+          <p>
+            黒い文字に、薄いグレーの背景・太字・下線。<code>bg-gray-200</code> と白の差は約 1.25:1（<code>bg-gray-100</code> は約 1.1:1）で、<strong>背景だけでは状態を伝えられない</strong>（状態の印は隣の色と 3:1 以上）。伝えているのは太字と下線で、背景は補助。減らすなら太字か下線の<strong>どちらか1つは残す</strong>。
+            黒い文字と <code>bg-gray-200</code> の差は約 17:1 で読みやすい。薄い方（<code>bg-gray-100</code>）は、フェーズ5でほかのリンクにカーソルを乗せたときの色に空けておける。
+            クラスは Calendar のマスと同じく、条件で<strong>完全なクラス名</strong>を出し分ける。最初は固定の文字列で書いて、<strong>3つのリンク全部</strong>が太字になっていた。
+          </p>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">部品の作りと名前</div>
+          <ul>
+            <li>リンクの並びは、部品の外の定数 <code>NAVIGATION_ITEMS</code>（<code>CALENDAR_WEEKDAYS</code> と同じく、いつ計算しても同じ値）。1つのリンクの「行き先・文・区分の値」を<strong>1つのオブジェクト</strong>にまとめた。配列を3つに分けると、何番目どうしが同じリンクかを順番だけで合わせることになり、ずれる</li>
+            <li>型 <code>NavigationItem</code> は、型の決まりどおり大文字で始め、<strong>1つ分</strong>を表す名前に（<code>Option</code> は <code>&lt;select&gt;</code> の選択肢に使った言葉）。中の名前は、<code>Link</code> の属性と同じ <code>href</code> と、画面の文を表す <code>label</code>（<code>name</code> は企業名と紛らわしい）。区分の値は <code>"companies" | "schedule" | null</code> に<strong>絞って</strong>、打ち間違いを typecheck が止めるようにした</li>
+            <li><code>href: /</code> と引用符を忘れると、<code>/</code> は割り算や正規表現の<strong>記号</strong>として読まれ、構文のエラーになる</li>
+            <li><code>map((link) =&gt; …)</code> の中で <code>&lt;Link&gt;</code> を使うと、<strong>大文字と小文字の違いだけ</strong>で別のものを表す。<code>item</code> にした。<code>a</code>・<code>isCurent</code> も、<code>currentSegment</code>・<code>isCurrent</code> に直した</li>
+            <li>部品の名前は <code>Header</code>。サインアウト（操作）も入るので、<code>&lt;nav&gt;</code> の部分ではなく、帯全体の <code>&lt;header&gt;</code> に合わせた</li>
+            <li>レイアウトで <code>Header</code> を import し忘れると、<code>Cannot find name 'Header'. Did you mean 'Headers'?</code>。<code>Headers</code> はブラウザに最初からある、通信のヘッダーを扱う仕組みの名前で、TypeScript が<strong>似た名前</strong>を候補に出しただけ</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- 137 -->
+    <article class="entry" id="e137">
+      <div class="entry-no">137</div>
+      <div class="entry-body">
+        <h2>サインアウトをヘッダーへ：ホームをサーバーコンポーネントにする</h2>
+
+        <p>
+          サインアウトはホームにだけあり、ほかのページからは一度ホームへ戻る必要があった。ヘッダーの部品に移し、<code>&lt;nav&gt;</code>（場所の並び）の<strong>外</strong>に、リンクではなく<strong>ボタン</strong>で置いた（移動ではなく、何かを実行するもの）。ホームからは消して、入口を1つにした。
+          サインアウトした後のログイン画面への移動は、レイアウトが <code>replace</code> で行う。エラーの文は「ログアウトに失敗しました」から、ボタンと同じ「サインアウト」にそろえた。
+        </p>
+
+        <div class="note check">
+          <div class="note-label">ホームの <code>"use client"</code> を外した</div>
+          <p>
+            サインアウトを消すと、ホームには見出しと仮の文しか残らず、<code>useState</code> も <code>onClick</code> も無い。学習者の理由は「ブラウザでの処理が無く、ただ HTML を返すページになった。将来のために残すと、使わなかったときに消し忘れる。要るならそのときにまた付ければいい」。
+            レイアウトは <code>"use client"</code> だが、<code>children</code> として渡されるページはサーバーコンポーネントのままでよい。ほかの <code>(protected)</code> のページは全部 <code>"use client"</code> なので、付け忘れと思われないように<strong>付けない理由をコメントに書いた</strong>。
+            ビルドの一覧で、<code>/</code> は変えた後も <code>○</code>。<code>○</code> は「ビルドのときに HTML を作っておく」の印で、<strong>サーバーかクライアントかの印ではない</strong>。
+          </p>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">画面に書いた文は、ログインしていない人にも届く</div>
+          <p>
+            レイアウトのログインの確認は、<strong>画面に出すかどうか</strong>の確認。ページに直接書いた文は、サーバーコンポーネントならページと一緒に送られるデータに、クライアントコンポーネントでも誰でも読める JavaScript のファイルに入る。
+            データを本当に守っているのは <strong>Firestore のセキュリティルール</strong>。ページに直接書く文には、人に見られて困るものを書かない。
+          </p>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label"><code>&lt;div&gt;</code> と <code>&lt;p&gt;</code></div>
+          <p>
+            見た目は同じ。変わるのは HTML が伝える<strong>意味</strong>。<code>&lt;div&gt;</code> は意味を持たない箱、<code>&lt;p&gt;</code> は段落。スクリーンリーダーは段落ごとに読んだり飛んだりできる。それだけで1つの文なら <code>&lt;p&gt;</code>、文の一部なら <code>&lt;span&gt;</code>、要素をまとめるだけなら <code>&lt;div&gt;</code>。ヘッダーのエラーの文は <code>&lt;p&gt;</code> にした。
+          </p>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正（講師側）</div>
+          <dl class="wrong-right">
+            <dt>（指摘していなかった）エラーの文の <code>&lt;div&gt;{error}&lt;/div&gt;</code></dt>
+            <dd>各ページの <code>if (error) return &lt;div&gt;{error}&lt;/div&gt;</code> や削除の失敗の文など、<strong>ほかに10か所</strong>残っている。これまで講師が指摘していなかった。この PR の目的から外れるので、新しく書くところから <code>&lt;p&gt;</code> にし、残りはフェーズ5の見た目の仕上げで直す（決定記録「見た目は土台だけ先に」に追記）</dd>
+            <dt><code>error.tsx</code> は画面に出すのが難しいので、差分で確かめる</dt>
+            <dd>学習者は、前に見つけた壊れ方（Firestore のコンソールで企業名を数字にすると編集フォームの <code>trim()</code> で落ちる。エントリ87・99）を使って、<strong>実際に出して</strong>「ホームへ戻る」を確かめた</dd>
+          </dl>
+        </div>
+      </div>
+    </article>
+
+    <!-- 138 -->
+    <article class="entry" id="e138">
+      <div class="entry-no">138</div>
+      <div class="entry-body">
+        <h2>コミットの目的としたこと、本番のデータ、Vercel の URL</h2>
+
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">書いたもの</th><th scope="col">直したこと</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>feat: 見出しの名前を揃える</code></th><td>何を、何にそろえたかが無い。見出しだけでなく戻るリンクの文も変えている。<strong>1行目に目的</strong>（ナビゲーションの名前にそろえる）、<strong>本文にしたこと</strong></td></tr>
+              <tr><th scope="row"><code>feat</code> の理由「新しい文字が画面に出るから」</th><td><code>fix</code> で文を直しても新しい文字は出る。決め手は<strong>なぜ変えたか</strong>（もとの文は間違っていない。新しい機能を入れるための変更）</td></tr>
+              <tr><th scope="row"><code>…ナビゲーションをページ上部から使えるようにする</code></th><td>「ページ上部」は<strong>置き場所</strong>の話。利用者が得たのは「どのページからでも移れる」</td></tr>
+              <tr><th scope="row">本文「aria-current とデザインを使って…分かる」</th><td>「デザイン」では何か分からない（太字・下線・グレーの背景）。「分かる」は状態なので「分かるようにする」</td></tr>
+              <tr><th scope="row"><code>git comit</code>・<code>git commit-m</code></th><td>打ち間違いと、空白の抜け。<code>commit-m</code> は1つの言葉として読まれる。どちらも Git が止めるだけで、何も起きない</td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>feat: ページの名前を、ナビゲーションの名前（ホーム・予定）に揃える
+feat: どのページからでも、ホーム・企業・予定へ移れるようにする
+feat: どのページからでもサインアウトできるようにする</code></pre>
+
+        <div class="note warn">
+          <div class="note-label">確かめるために書き換えた本番のデータは、元に戻す</div>
+          <p>
+            <code>error.tsx</code> を出すために、Firestore のコンソールで企業名を数字にした。開発でも本番でも <strong>Firebase は同じもの</strong>なので、本番のデータもそのまま変わる。戻さないと、その企業の編集ページはずっと壊れたまま。<code>name</code> を文字列の型に戻し、編集ページが開けることを確かめた。
+          </p>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">Vercel の URL</div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">URL</th><th scope="col">指す先</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>job-tracker-olive-beta.vercel.app</code></th><td><strong>本番のドメイン</strong>。いつも最新の本番。Firebase の承認済みドメインに入っている</td></tr>
+                <tr><th scope="row"><code>job-tracker-ppattitesuto-ops-projects.vercel.app</code></th><td>本番の<strong>2つ目のドメイン</strong>（<code>プロジェクト名-チーム名</code>。短い名前はほかの人が使っていた）。承認済みドメインに入れていないので Google ログインは失敗する。認証が通る入口を増やさないため、足さない</td></tr>
+                <tr><th scope="row"><code>job-tracker-git-main-…</code></th><td><code>main</code> ブランチの最新のデプロイ</td></tr>
+                <tr><th scope="row"><code>job-tracker-（文字の並び）-…</code></th><td><strong>その1回のデプロイだけ</strong>。後でマージしても変わらないので、前の版と見比べるときに使える</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </article>
+
   </main>
 
   <section class="open">
@@ -10226,6 +10456,8 @@ hint: Updates were rejected because the remote contains work that you do not hav
         </dd>
         <dt>先に作ったもの</dt>
         <dd>段階と色の対応、ステータスのバッジ、4種類の共通ボタン</dd>
+        <dt>フェーズ5で直すもの（PR3-4 で追記）</dt>
+        <dd>エラーの文の <code>&lt;div&gt;{error}&lt;/div&gt;</code> が10か所ある。それだけで1つの文なので <code>&lt;p&gt;</code> にする（エントリ137）。新しく書くところは最初から <code>&lt;p&gt;</code>。</dd>
       </dl>
     </div>
 
@@ -10838,7 +11070,7 @@ hint: Updates were rejected because the remote contains work that you do not hav
         <dt>PR3-4 で決めること</dt>
         <dd>何を並べるか、どこに置くか（<code>layout.tsx</code> か）、今いるページをどう示すか、サインアウトをどこに移すか。仕様書は書き換えず、決めたことをここに残す。</dd>
         <dt>追記</dt>
-        <dd>PR3-4 の前に、登録の入口の抜けを直す小さな PR を入れた（決定記録「登録の入口の抜けを、ナビゲーションより先に直す」）。</dd>
+        <dd>PR3-4 の前に、登録の入口の抜けを直す小さな PR を入れた（決定記録「登録の入口の抜けを、ナビゲーションより先に直す」）。PR3-4 で上の4つを決めた（決定記録「ナビゲーションに並べるもの」〜「サインアウトはヘッダーに置き…」）。</dd>
       </dl>
     </div>
 
@@ -10875,6 +11107,100 @@ hint: Updates were rejected because the remote contains work that you do not hav
         <dd>
           文は「企業を登録する」「予定を登録する」。企業の一覧は <code>&lt;h1&gt;</code> の直後、カレンダーは「0件ではない」側の <code>&lt;h2&gt;</code>（〇〇の予定）の前。
           両方に「0件のときはエンプティステートが入口になる。だから、ここではデータがあるときだけ出す」とコメントを残した。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>ナビゲーションに並べるもの：ホーム・企業・予定（振り返りはフェーズ4で足す）</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> 振り返りも今から並べる
+          <b>(b)</b> 企業の登録・予定の登録も並べる
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          ナビゲーションは<strong>場所</strong>を並べるもの（エントリ135）。(a) は <code>/reviews</code> がまだ無いので、本番の全ページに 404 へのリンクが出る（決定記録48と同じ「作りかけの画面へのリンクは置かない」）。
+          (b) は、登録は一覧やカレンダーに行けばできる<strong>操作</strong>なので、ナビゲーションには要らない。
+        </dd>
+        <dt>フェーズ4で</dt>
+        <dd><code>/reviews</code> を作るときに、文「振り返り」で足す。</dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>リンクの文と見出しをそろえる：ホーム・企業・予定（仕様書と CLAUDE.md では「ダッシュボード」）</h3>
+      <dl>
+        <dt>中身</dt>
+        <dd>
+          ナビゲーションの文は短く、押した先の見出しとそろえる。カレンダーの見出しは「予定」に変え、ホームには見出し「ホーム」を付けた。「カレンダーへ戻る」「ダッシュボードへ戻る」も「予定へ戻る」「ホームへ戻る」にした。ホームの仮の文は、名前を使わずに何が表示されるかを書いた。
+        </dd>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> ホームのリンクを「ホーム」、見出しを「ダッシュボード」にする（表すことが同じならよい）
+          <b>(b)</b> 「トップページ」にする（位置の言葉で、何がある画面かを表さない）
+          <b>(c)</b> 予定のリンクを「カレンダー」にする
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          文と見出しがそろうと、押した後にどこに来たかがすぐ分かる。(a) は予定の見出しを変えた基準と食い違い、2つの判断を同じ基準で説明できない（エントリ135）。
+          カレンダーは予定を見せる形で、ページが表すのは予定なので、見出しごと「予定」にした（(c) を捨てた）。中身がダッシュボードの画面を「ホーム」と呼ぶのは、GitHub などでもよく使われる形。
+          仕様書は書き換えず、作る人の言葉（ダッシュボード）と利用者の言葉（ホーム）が分かれることをここに残す。ホームの部品の名前は最初から <code>Home</code> で、コードの方は画面の名前とそろっている（エントリ135 の講師側の訂正）。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>ヘッダーは <code>components/Header.tsx</code> に作り、<code>(protected)/layout.tsx</code> から使う</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> <code>(protected)/layout.tsx</code> に直接書く
+          <b>(b)</b> いちばん外側の <code>app/layout.tsx</code> に置く（ログインしていない人に、入れないページへのリンクを見せることになる）
+          <b>(c)</b> 部品の名前を <code>Navigation</code> にする
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          layout の役割はログインの確認、ヘッダーの役割は場所を示して移動させることと、<strong>役割を分けておく</strong>と、問題が起きたときにどこを見ればよいかすぐ分かる。(protected) のレイアウトの早期リターンの後に置くので、ログインが確かめられた人にだけ出る。
+          部品にはサインアウト（操作）も入るので、名前は <code>&lt;nav&gt;</code> の部分ではなく、帯全体を表す <code>&lt;header&gt;</code> に合わせた（(c) を捨てた）。<code>"use client"</code> は、共通フォームと同じく付けない。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>今いる区分は <code>useSelectedLayoutSegment</code> で判定し、<code>aria-current="true"</code> と太字・下線・グレーの背景で示す</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> URL が完全に同じときだけ示す（詳細や登録のページで、どれも示さない）
+          <b>(b)</b> <code>usePathname()</code> を文字列で比べる
+          <b>(c)</b> <code>aria-current="page"</code>
+          <b>(d)</b> 薄いグレーの背景だけで示す
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          その区分の下のページなら全部示し、どの区分にいるか分かるようにする（ホームだけ完全一致）。(b) はホームの特別扱いと区切りの2つの条件が要る。<code>useSelectedLayoutSegment</code> はルートグループの中でも区分の名前（ホームは <code>null</code>）を返すことを実験で確かめた（エントリ136）。比べる処理が短い。
+          (c) は詳細や登録のページで「今のページそのもの」と事実と違うことを伝える。(d) は白との差が約 1.25:1 で状態を伝えられない。
+        </dd>
+        <dt>前提</dt>
+        <dd>呼んだレイアウトの1つ下の区分を返すので、<code>(protected)/layout.tsx</code> の下で使う。外側のレイアウトに移すなら、値を確かめ直す。</dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>サインアウトはヘッダーに置き（場所の並びの外、ボタン）、ホームはサーバーコンポーネントにする</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> ホームに残したまま
+          <b>(b)</b> ホームとヘッダーの両方に置く
+          <b>(c)</b> ホームの <code>"use client"</code> を、フェーズ5のために残す
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          全ページからサインアウトできる方が便利で、入口は1つにする（(a)・(b) を捨てた）。サインアウトは操作なので、場所の並び（<code>&lt;nav&gt;</code>）の外に、ボタンで置く。
+          サインアウトを消したホームにはブラウザで行う処理が無い。将来のために残すと、使わなかったときに消し忘れる。要るときに付ければよい（(c) を捨てた。エントリ137）。付けない理由はコメントに書いた。
         </dd>
       </dl>
     </div>

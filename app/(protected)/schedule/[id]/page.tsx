@@ -95,7 +95,7 @@ export default function SchedulePage() {
   if (!schedule) return (
     <div>
       <div>見つかりません</div>
-      <Link href="/schedule">カレンダーへ戻る</Link>
+      <Link href="/schedule">予定へ戻る</Link>
     </div>
   );
 
