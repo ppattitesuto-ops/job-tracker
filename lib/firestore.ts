@@ -6,8 +6,9 @@ import type { Company, CompanyInput, CompanyStatus } from "@/types/company";
 import type { Schedule, ScheduleInput } from "@/types/schedule";
 // collection():どこにデータがあるかを示す関数（複数を指定）→getDocsを使う
 // doc():どこにデータがあるかを示す関数(一つを指定)→getDocを使う
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { sortDateAndStartTimeSchedules } from "@/lib/schedule";
 
 // 引数の名前が uid、その型が string。「この関数は文字列を1つ受け取る」
 // Promiseは今はないがあとで中身(今回の場合ならCompany[])が入る箱。<Company[]>で中身をCompanyに決めてる。<>は型に別の型を渡すための記法。Promiseは「何かを包む箱」なので中身の指定がいる。ここでは、型を決めることにより返し忘れ、返し間違いを防止
@@ -133,4 +134,19 @@ export async function getSchedules(uid: string): Promise<Schedule[]> {
     id: doc.id,
     ...(doc.data() as ScheduleInput),
   }));
+}
+
+// 企業の予定一覧を取得する関数
+export async function getCompanySchedules(uid: string, companyId: string): Promise<Schedule[]> {
+  const schedulesRef = collection(db, "users", uid, "schedules");
+  // whereで予定のcompanyIdが、受け取った企業のIDと一致するものだけを取ってくる
+  // orderByはwhereと一緒に使うと索引を別で作る必要があるため、取得した後のJavaScriptで並べる
+  const schedulesQuery = query(schedulesRef, where("companyId", "==", companyId));
+  const snapshot = await getDocs(schedulesQuery);
+  const companySchedules = snapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...(doc.data() as ScheduleInput),
+  }));
+  // 日付と時間を並べ替えた予定を返す
+  return sortDateAndStartTimeSchedules(companySchedules);
 }
