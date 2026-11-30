@@ -1,5 +1,5 @@
 // ⭐️予定のデータを調べて、作り変える
-import type { ScheduleFormValues, ScheduleInput, ScheduleFormErrors } from "@/types/schedule";
+import type { ScheduleFormValues, ScheduleInput, ScheduleFormErrors, Schedule } from "@/types/schedule";
 
 // 予定フォームを保存するときの形に作り直す関数
 export function toScheduleInput(data: ScheduleFormValues): ScheduleInput {
@@ -55,4 +55,16 @@ export function validateScheduleInput(data: ScheduleInput): ScheduleFormErrors {
     errors.companyId = "企業を選択してください";
   }
   return errors;
+}
+
+export function sortDateAndStartTimeSchedules(schedules: Schedule[]): Schedule[] {
+  // スプレッド構文で取ってきた予定一覧をコピーすることで、後で使うsortで元のデータを書き換えないようにする
+  const copiedSchedules = [...schedules];
+  return (
+    copiedSchedules
+      // 日付が違えば日付で順番が決まり、同じ日のときだけ開始時刻で決まる
+      .sort((a, b) => a.date.localeCompare(b.date)
+        ||
+        a.startTime.localeCompare(b.startTime))
+  );
 }

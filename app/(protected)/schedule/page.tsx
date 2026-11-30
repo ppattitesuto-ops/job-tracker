@@ -46,11 +46,10 @@ export default function CalendarPage() {
 
   // new Set():予定がある日付の配列で値が重複していたら一つにする
   const scheduledDatesSet = new Set(scheduledDates);
-  // filterで選ばれた日の予定を、取得した予定から取り出して配列を作る→sortをつなげてaとbを引き算(文字列のためlocaleCompare)して比べてマイナスならaを前にプラスならbを前に並べ替える。sortは元の配列を並べ替えるので直接stateに使うと意図せずstateを書き換えてしまうから注意
-  // sort(a,b)の「a,b」は予定のオブジェクトそのものを表し、sortの元となる配列の中から二つの要素を比べる
+  // filterで選ばれた日の予定を、取得した予定から取り出して配列を作る
+  // getSchedulesが日付と開始時刻の順で返すから、ここでは並べ替えない。filterは元の順番を変えない
   const selectedDateSchedules = schedules
-    .filter((schedule) => schedule.date === selectedDate)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    .filter((schedule) => schedule.date === selectedDate);
 
   // 予定一覧で選ばれた日の中身の表示の出しわけ
   let selectedDateContent;

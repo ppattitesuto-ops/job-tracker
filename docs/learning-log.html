@@ -562,10 +562,10 @@
       誤解の記録こそが、後から見返したときに最も価値を持つため。
     </p>
     <div class="meta">
-      <span>最終更新 <b>2026-11-29</b></span>
-      <span>エントリ <b>138</b></span>
-      <span>決定記録 <b>72</b></span>
-      <span>進捗 <b>フェーズ3：アプリ全体のナビゲーション（PR3-4） → 企業との紐付け（PR4）へ</b></span>
+      <span>最終更新 <b>2026-11-30</b></span>
+      <span>エントリ <b>142</b></span>
+      <span>決定記録 <b>77</b></span>
+      <span>進捗 <b>フェーズ3：企業の詳細の予定の一覧（PR4-1） → 連鎖削除（PR4-2）へ</b></span>
     </div>
   </header>
 
@@ -710,6 +710,10 @@
       <li><a href="#e136">今いる区分を示す：<code>useSelectedLayoutSegment</code> と <code>aria-current</code></a></li>
       <li><a href="#e137">サインアウトをヘッダーへ：ホームをサーバーコンポーネントにする</a></li>
       <li><a href="#e138">コミットの目的としたこと、本番のデータ、Vercel の URL</a></li>
+      <li><a href="#e139">企業の予定を取る：一致の <code>where</code> と、並べる場所</a></li>
+      <li><a href="#e140">予定を並べる関数：<code>=</code> はコピーしない、<code>{ ... }</code> は配列ではない</a></li>
+      <li><a href="#e141">企業の詳細の予定の一覧：その画面の事実に合わせた文</a></li>
+      <li><a href="#e142">1文字で別の関数になる：コミットとブランチの言葉</a></li>
     </ol>
   </nav>
 
@@ -9350,6 +9354,222 @@ feat: どのページからでもサインアウトできるようにする</cod
       </div>
     </article>
 
+    <!-- 139 -->
+    <article class="entry" id="e139">
+      <div class="entry-no">139</div>
+      <div class="entry-body">
+        <h2>企業の予定を取る：一致の <code>where</code> と、並べる場所</h2>
+
+        <p>
+          企業の詳細に、その企業の予定の一覧を出す（仕様書 3-2）。全部取ってページで <code>filter</code> する案もあったが、<code>lib/firestore.ts</code> に <code>getCompanySchedules(uid, companyId)</code> を足し、Firestore の <code>where</code> で <code>companyId</code> が同じものだけを取る。
+          決め手は、ページが<strong>意図の分かる関数を呼ぶだけ</strong>になること（CLAUDE.md の方針）と、PR4-2 の連鎖削除で<strong>同じ関数</strong>を使えること。取る量が減ることは、この規模ではほとんど差が出ないので主な理由にしない。
+        </p>
+
+        <div class="note check">
+          <div class="note-label">前に見送った「範囲で取る」とは違う</div>
+          <p>
+            PR3-2 で見送ったのは、「日付が○日から○日まで」の<strong>範囲</strong>の取得だった。理由は、範囲の取得そのものが重いからではなく、<strong>月を変えるたびに取り直し</strong>になり、すばやく切り替えると古い月の結果が<strong>後から届いて上書きする</strong>から（エントリ122）。
+            今回は「<code>companyId</code> がこの値と<strong>同じ</strong>」という<strong>一致</strong>の条件で、企業の詳細を開いている間、見ている企業は<strong>変わらない</strong>。開いたときに1回取るだけなので、前の問題は起きない。
+          </p>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label"><code>where</code> の書き方</div>
+          <p>
+            <code>where</code> は <code>orderBy</code> と同じく、<code>query()</code> に渡す<strong>条件の1つ</strong>。値は3つで、<code>where(項目の名前, 比べ方, 比べる値)</code>。比べ方は JavaScript の <code>===</code> ではなく、Firestore の決まりの <strong>文字列 <code>"=="</code></strong>。
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">書いたもの</th><th scope="col">JavaScript の読み方</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>""===""</code></th><td>空の文字列どうしを <code>===</code> で比べる<strong>式</strong> → <code>true</code></td></tr>
+                <tr><th scope="row"><code>""==""</code></th><td>同じく式 → <code>true</code></td></tr>
+                <tr><th scope="row"><code>"=="</code></th><td><code>=</code> が2つ入った<strong>文字列</strong>（これが正しい）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>引用符は、<code>"companyId"</code> と同じく、<strong>中に入れたい文字の前後に1つずつ</strong>付ける。</p>
+        </div>
+
+        <div class="note check">
+          <div class="note-label">並べるのは Firestore ではなく、取った後の JavaScript</div>
+          <ul>
+            <li><code>where</code> で <code>companyId</code> を絞り、<code>orderBy</code> で <code>date</code> を並べるという、<strong>ある項目で絞って別の項目で並べる</strong>問い合わせには、2つを組み合わせた<strong>索引</strong>が要る（無いと「The query requires an index」で止まる）。<code>getSchedules</code> は並べるだけで絞らないので要らなかった</li>
+            <li><code>orderBy</code> を付けないと、Firestore は<strong>ドキュメントの ID の順</strong>で返す。作った順でも日付の順でもない</li>
+            <li>「<code>orderBy</code> を外す」は、日付で並べるのをやめる意味ではなく、並べる<strong>場所</strong>を Firestore から関数の中の JavaScript に移すこと。ページは並んだ結果を受け取る</li>
+            <li>条件が1つも無いなら <code>query()</code> で包む意味は無い。<code>getDocs</code> にはコレクションの参照をそのまま渡せる</li>
+          </ul>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正：似た名前の関数が、違う並び方で返していた</div>
+          <dl class="wrong-right">
+            <dt><code>getSchedules</code> も関数の中で並べているので、<code>getCompanySchedules</code> も関数の中で並べる</dt>
+            <dd>
+              <code>getSchedules</code> が関数の中（<code>orderBy</code>）で並べていたのは<strong>日付だけ</strong>で、同じ日の中の開始時刻はカレンダーのページで並べていた。そのままだと、似た名前の2つの関数が<strong>違う並び方</strong>で返す。
+              並べる関数 <code>sortDateAndStartTimeSchedules</code> を <code>lib/schedule.ts</code> に作り、両方の関数で使うようにそろえた（<code>refactor</code>）。<code>filter</code> は元の順番を変えないので、カレンダーのページの <code>sort</code> は要らなくなった
+            </dd>
+          </dl>
+          <p>
+            <code>refactor</code> の確かめは、同じ日に<strong>遅い時刻を先に</strong>登録して、早い時刻を後に登録し、一覧が早い順に並ぶことを見た（ID の順は作った順ではないので、並べ替えが効いていなければばらばらになりうる）。
+          </p>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">ページで2つを同時に取る</div>
+          <ul>
+            <li>企業と予定は互いの結果を待たなくてよいので <code>Promise.all</code>。受け取る変数は、中身の数に合わせて <code>companyData</code>（1社）と <code>schedulesData</code>（配列）。最初は <code>companiesData</code>・<code>scheduleData</code> と、単数と複数が逆だった</li>
+            <li><code>setCompany(schedulesData)</code> と書くと「型 <code>Schedule[]</code> の引数を型 <code>SetStateAction&lt;Company | null&gt;</code> のパラメーターに割り当てることはできません」。<code>setCompany</code> は企業1社か <code>null</code> しか受け取れない。<code>useState</code> に型を付けておいたので、<strong>違う state に入れようとした</strong>ことを書いた時点で止めた</li>
+            <li>空の配列から始める state は <code>useState&lt;Schedule[]&gt;([])</code> と型を付ける（<code>[]</code> からは何が入るか推論できない）。型だけを読み込むときは <code>import type</code></li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- 140 -->
+    <article class="entry" id="e140">
+      <div class="entry-no">140</div>
+      <div class="entry-body">
+        <h2>予定を並べる関数：<code>=</code> はコピーしない、<code>{ ... }</code> は配列ではない</h2>
+
+        <p>
+          <code>sortDateAndStartTimeSchedules(schedules: Schedule[]): Schedule[]</code> は、受け取った予定の配列をコピーして、日付と開始時刻の順に並べて返す。
+          <code>localeCompare</code> は同じなら <code>0</code> を返し、<code>0</code> は <code>||</code> の左側で<strong>偽</strong>になる。なので「日付を比べた結果 <code>||</code> 開始時刻を比べた結果」と<strong>1つの比べる関数の中</strong>でつなぐと、日付が同じときだけ開始時刻で決まる。<code>YYYY-MM-DD</code> と <code>HH:MM</code> は桁をそろえた文字列なので、文字の順がそのまま時間の順になる。
+        </p>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正：書き直した5回</div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">書いた形</th><th scope="col">問題</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>schedules.sort(…日付…) || .sort(…開始時刻…)</code></th><td><code>||</code> の右が <code>.sort</code> から始まり、何の <code>sort</code> か無い。<code>sort</code> を2回呼ぶと、2回目が1回目の日付の順を<strong>残さない</strong>。何も返していない</td></tr>
+                <tr><th scope="row"><code>const schedulesRef = schedules;</code> の後に <code>sort</code></th><td><code>=</code> は<strong>コピーしない</strong>。同じ1つの配列に名前が2つ付くだけで、受け取った配列を書き換える。<code>Ref</code> は Firestore の参照に使った言葉で、配列には合わない</td></tr>
+                <tr><th scope="row"><code>return { ...copySchedules.sort(…) }</code></th><td><code>{ }</code> は配列ではなく<strong>オブジェクト</strong>を作る。しかも <code>sort</code> の<strong>後</strong>に広げているので、元の配列は書き換わったまま</td></tr>
+                <tr><th scope="row"><code>return [ ...copiedSchedules.sort(…) ]</code></th><td>1行目で <code>[...schedules]</code> とコピー済みなのに、<strong>2回目のコピー</strong>。動くが、読んだ人が迷う</td></tr>
+                <tr><th scope="row"><code>return ( copiedSchedules.sort(…) )</code></th><td>正しい形。コピーは並べる<strong>前</strong>に1回だけ</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">確かめたこと：<code>=</code> と <code>{ ...配列 }</code></div>
+<pre><code>const x = [3, 1, 2];
+const y = x;
+y.sort();
+x            // → [1, 2, 3]（y しか並べていないのに x も変わる）
+
+const a = [{ d: 2 }, { d: 1 }];
+const o = { ...a };
+// → { '0': { d: 2 }, '1': { d: 1 } }  配列ではない。o.map も o.length も undefined</code></pre>
+          <p>
+            <code>{ ...配列 }</code> の形でも <strong>typecheck は通った</strong>。TypeScript が、<code>map</code> などを持っているかのように型を扱うから。使う側で <code>.map</code> した瞬間に「is not a function」で止まる。小文字の <code>&lt;link&gt;</code> と同じく、<strong>型が通っても動くとは限らない</strong>（エントリ130）。
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col"><code>return</code> の後ろ</th><th scope="col">できるもの</th><th scope="col">型</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>( 配列 )</code></th><td><code>( )</code> はまとまりを示すだけ。配列がそのまま返る</td><td><code>Schedule[]</code></td></tr>
+                <tr><th scope="row"><code>[ 配列 ]</code></th><td>新しい配列の中に、配列が<strong>1つの要素</strong>として入る</td><td><code>Schedule[][]</code></td></tr>
+                <tr><th scope="row"><code>[ ...配列 ]</code></th><td>中身を1つずつ取り出して並べた新しい配列（コピー）</td><td><code>Schedule[]</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">名前と型</div>
+          <ul>
+            <li>関数の名前は<strong>動詞</strong>で始める（<code>get…</code>・<code>to…</code>・<code>sort…</code>）。最初の <code>dateAndStartTimeScheduels</code> は名詞で、綴りも違った</li>
+            <li>戻り値の型 <code>[]</code> は「<strong>何も入らない</strong>配列」の型。予定の配列は <code>Schedule[]</code></li>
+            <li>変数は中身を表す<strong>名詞</strong>（<code>copySchedules</code> は「コピーする」と動詞に読める）。<code>copy</code> の過去形は <code>copied</code>（<code>copyed</code> ではない）</li>
+            <li>どこから使っても安全なように、受け取った配列は書き換えない。<code>getCompanySchedules</code> の中では <code>map</code> が作った新しい配列を渡すので問題にならないが、state の配列を渡されたら知らないうちに state が変わる</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- 141 -->
+    <article class="entry" id="e141">
+      <div class="entry-no">141</div>
+      <div class="entry-body">
+        <h2>企業の詳細の予定の一覧：その画面の事実に合わせた文</h2>
+
+        <p>
+          企業の詳細ページの <code>&lt;dl&gt;</code> の下に、見出し「予定一覧」と、その企業の予定を出す。1件ごとに「日付・開始〜終了・種別」を出し、予定の詳細へのリンクにする。どの企業の予定かはこのページで分かるので、<strong>企業名は出さない</strong>。
+          出し分けはカレンダーと同じく、<code>return</code> の前の <code>if</code> で1つの変数に決める。
+        </p>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正：エンプティステートの文</div>
+          <dl class="wrong-right">
+            <dt>「まだ予定がありません。最初の予定を登録しましょう！」「最初の予定を登録する」</dt>
+            <dd>
+              カレンダーの「<strong>アプリ全体で</strong>予定が1件も無い」ときの文を写していた。企業の詳細で0件なのは「<strong>この企業の</strong>予定が無い」こと。ほかの企業の予定はあるかもしれないので、「最初の」は事実と違う。「この企業の予定はまだありません」「予定を登録する」にした
+            </dd>
+          </dl>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">コメントの中身と置く場所</div>
+          <ul>
+            <li>「ヘッダーの予定から<strong>直接</strong>登録リンクに飛べる」は事実と違った。ヘッダーの「予定」→ 予定のページ →「予定を登録する」と、<strong>2回</strong>押す</li>
+            <li>「登録リンクを出さない」のコメントを <code>map</code> の中（<code>&lt;li&gt;</code> の前）に置くと、予定<strong>1件ごと</strong>の説明に読める。出し分け全体の説明なので、<code>} else {</code> の前に置いた</li>
+          </ul>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">企業を選んだ状態で登録ページを開く（今は作らない）</div>
+          <p>
+            できれば <code>/schedule/new?companyId=…</code> のように企業を選んだ状態で開きたい。作るなら、URL の値を <code>useSearchParams</code> で読み、<code>&lt;Suspense&gt;</code> で囲み（無いとビルドが失敗する。エントリ127）、ありもしない企業の ID が来たら「選択してください」から始める検査が要る。
+            学習者の判断は「今はアプリの完成を優先する。予定の登録そのものはできるので、あったら良い機能として残す」（決定記録）。
+          </p>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">関係のない所を変えてしまった</div>
+          <ul>
+            <li>「配列を作るなら <code>[ ]</code>」を、<strong>別の関数</strong>の <code>getSchedule</code>（予定1件を返す）の <code>return { … }</code> に当てはめて <code>[ ]</code> にしていた。そこは名前と値が並ぶ<strong>オブジェクト</strong>なので <code>{ }</code> で正しい。typecheck が <code>',' expected</code> で止めた。<strong>何を作っているか</strong>（1件のオブジェクトか、並んだ配列か）で括弧を選ぶ</li>
+            <li>保存したときにエディタが自動で整え、<code>addCompany</code> のコメントの<strong>字下げ</strong>が変わっていた。目的と関係のない差分なので、手で戻した（<code>git restore -p</code> なら、かたまりごとに戻すか選べる）</li>
+          </ul>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正（講師側）</div>
+          <dl class="wrong-right">
+            <dt>企業を削除したら予定も一緒に削除する（決定記録47）</dt>
+            <dd>確かめずに番号を書いていた。連鎖削除は<strong>決定記録35</strong>（47 は予定の入力の決まり）</dd>
+          </dl>
+        </div>
+      </div>
+    </article>
+
+    <!-- 142 -->
+    <article class="entry" id="e142">
+      <div class="entry-no">142</div>
+      <div class="entry-body">
+        <h2>1文字で別の関数になる：コミットとブランチの言葉</h2>
+
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">書いたもの</th><th scope="col">直したこと</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>feat/create-schedules-of-company</code></th><td>「企業の予定を<strong>作る</strong>（登録する）」と読める。作るのは見せる一覧なので、<code>show-schedules-in-calendar</code> と同じ形の <code>feat/show-schedules-in-company-detail</code></td></tr>
+              <tr><th scope="row"><code>…企業の予定を日付と時間を並べ替えて取得する関数…</code></th><td>日付と時間<strong>そのもの</strong>を並べ替えるように読める。並べ替えるのは予定で、日付と開始時刻は<strong>基準</strong>（「日付と開始時刻の順に」）。「時間」より「開始時刻」が正確</td></tr>
+              <tr><th scope="row"><code>refactor: 関数のgetScheduleを…同じ形に揃える</code></th><td><code>getSchedule</code>（1件）と <code>getSchedules</code>（全部）は<strong>1文字の違いで別の関数</strong>。「同じ形」では何をそろえたか分からない（そろえたのは並べ方）</td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>feat: 企業の予定を日付と開始時刻の順に並べて取得する関数を追加
+refactor: getSchedulesも日付と開始時刻の順で予定を返すようにする
+feat: 企業の詳細ページでその企業の予定一覧が見られるようにする</code></pre>
+        <p>
+          長いメッセージは、1行目を「何が変わったか」だけにし、そろえた相手や、その結果は本文に回す。「<code>getCompanySchedules</code> と同じように」を「<strong>も</strong>」の1文字にして、そろえた相手の名前は本文に書いた。
+        </p>
+      </div>
+    </article>
+
   </main>
 
   <section class="open">
@@ -10939,6 +11159,8 @@ feat: どのページからでもサインアウトできるようにする</cod
         </dd>
         <dt>考え直す条件</dt>
         <dd>予定が数百件を大きく超え、ページを開くたびの読み取りが気になるようになったら、(a) を考え直す。</dd>
+        <dt>PR4-1 で追記</dt>
+        <dd>並べ方は、<code>orderBy</code> とページの <code>sort</code> に分けるのをやめ、<code>getSchedules</code> の中で <code>sortDateAndStartTimeSchedules</code> を使って日付と開始時刻の順に並べて返すようにした（決定記録「予定を取る関数は、日付と開始時刻の順に並べて返す」）。</dd>
       </dl>
     </div>
 
@@ -11201,6 +11423,88 @@ feat: どのページからでもサインアウトできるようにする</cod
         <dd>
           全ページからサインアウトできる方が便利で、入口は1つにする（(a)・(b) を捨てた）。サインアウトは操作なので、場所の並び（<code>&lt;nav&gt;</code>）の外に、ボタンで置く。
           サインアウトを消したホームにはブラウザで行う処理が無い。将来のために残すと、使わなかったときに消し忘れる。要るときに付ければよい（(c) を捨てた。エントリ137）。付けない理由はコメントに書いた。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>PR4（企業との紐付け）を、PR4-1（企業の詳細の予定の一覧）と PR4-2（連鎖削除）に分ける</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd><b>(a)</b> 1つの PR にまとめる</dd>
+        <dt>理由</dt>
+        <dd>
+          一覧は<strong>表示</strong>で、間違えても画面に出るものが違うだけ。連鎖削除は<strong>データを消す</strong>処理で、間違えると予定が戻せない。目的も危険の大きさも違う。
+          先に一覧と「その企業の予定を探す処理」を作って確かめておけば、間違えても直しがきき、原因も探しやすい。PR4-2 はその処理を使うだけになる。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>企業の予定は、<code>where</code> で取る関数 <code>getCompanySchedules</code> を作って取る</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd><b>(a)</b> 今ある <code>getSchedules</code> で全部取り、ページで <code>filter</code> する</dd>
+        <dt>理由</dt>
+        <dd>
+          ページは意図の分かる関数を呼ぶだけにする（CLAUDE.md の方針）。決定記録35 の「<code>companyId</code> で検索して自分で消す」を、PR4-2 で同じ関数で行える。取る量が減ることは、この規模ではほとんど差が出ないので主な理由にしない。
+          「範囲」ではなく「一致」の条件で、ページを開いている間は企業が変わらないので、PR3-2 で範囲の取得を見送った理由（取り直しと上書き）は当てはまらない（エントリ139）。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>予定を取る関数は、どちらも日付と開始時刻の順に並べて返す（<code>sortDateAndStartTimeSchedules</code>）</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> <code>getCompanySchedules</code> だけ関数の中で並べ、<code>getSchedules</code> は今のまま（日付は <code>orderBy</code>、同じ日の中はページ）
+          <b>(b)</b> 並べるのはページごとに行う
+          <b>(c)</b> <code>where</code> と <code>orderBy</code> を組み合わせ、索引を作って Firestore に並べさせる
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          ページは並べ替えた値を受け取る方が分かりやすい。(a) だと、似た名前の2つの関数が違う並び方で返し、使う人が関数ごとに並んでいるか確かめることになる（エントリ139）。並べ方を <code>lib/schedule.ts</code> の1つの関数にまとめ、両方から使う。
+          (c) は索引の管理が増える。取った後に並べれば済む。並べる関数は受け取った配列を書き換えない（コピーしてから <code>sort</code>。エントリ140）。
+        </dd>
+        <dt>作り</dt>
+        <dd>
+          <code>feat</code>（並べる関数と <code>getCompanySchedules</code>）→ <code>refactor</code>（<code>getSchedules</code> も同じ関数で並べ、カレンダーのページの <code>sort</code> を消す）の順にコミットした。カレンダーのページには「<code>getSchedules</code> が並べて返すので、ここでは並べない。<code>filter</code> は元の順番を変えない」と書いた。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>企業の詳細の予定の一覧：日付・時刻・種別を出し、0件のときだけ登録のリンクを出す</h3>
+      <dl>
+        <dt>中身</dt>
+        <dd>
+          見出し「予定一覧」。1件ごとに「日付・開始〜終了・種別」を出し、予定の詳細へのリンクにする。企業名は出さない（このページの企業と同じことを2回言うだけ）。
+          0件のときは「この企業の予定はまだありません」と <code>/schedule/new</code> への「予定を登録する」。1件以上のときは登録のリンクを出さない。
+        </dd>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> 0件のときに文だけを出す
+          <b>(b)</b> 1件以上のときも、一覧の見出しの近くに登録のリンクを出す（決定記録「登録のリンクは、データがあるときだけ一覧の見出しの近くに出す」と同じ形）
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          0件のときは、利用者が「この企業の予定を足したい」と思ったその場から進めるようにする（(a) を捨てた）。1件以上のときは、ヘッダーの「予定」から予定のページへ移り、「予定を登録する」から登録できる（(b) を捨てた）。
+          文はアプリ全体ではなく<strong>この企業</strong>の話に合わせる（エントリ141）。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision">
+      <h3>企業を選んだ状態で予定の登録ページを開く機能は、今は作らない</h3>
+      <dl>
+        <dt>中身</dt>
+        <dd>企業の詳細の「予定を登録する」から <code>/schedule/new?companyId=…</code> を開き、その企業を選んだ状態にする機能。</dd>
+        <dt>理由</dt>
+        <dd>今はアプリの完成を優先する。予定の登録そのものはできるので、あったら良い機能として残す。変えるのは予定の登録ページで、PR4-1 の目的とも別の機能。</dd>
+        <dt>作るときに要ること</dt>
+        <dd>
+          <code>useSearchParams</code> で URL の値を読み、<code>&lt;Suspense&gt;</code> で囲む（<code>/schedule/new</code> は ○ なので、無いとビルドが失敗する。エントリ127）。URL は誰でも書き換えられるので、取ってきた企業の一覧に本当にあるかを確かめ、無ければ「選択してください」から始める。
         </dd>
       </dl>
     </div>

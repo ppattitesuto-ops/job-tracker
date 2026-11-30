@@ -6,8 +6,9 @@ import type { Company, CompanyInput, CompanyStatus } from "@/types/company";
 import type { Schedule, ScheduleInput } from "@/types/schedule";
 // collection():どこにデータがあるかを示す関数（複数を指定）→getDocsを使う
 // doc():どこにデータがあるかを示す関数(一つを指定)→getDocを使う
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { sortDateAndStartTimeSchedules } from "@/lib/schedule";
 
 // 引数の名前が uid、その型が string。「この関数は文字列を1つ受け取る」
 // Promiseは今はないがあとで中身(今回の場合ならCompany[])が入る箱。<Company[]>で中身をCompanyに決めてる。<>は型に別の型を渡すための記法。Promiseは「何かを包む箱」なので中身の指定がいる。ここでは、型を決めることにより返し忘れ、返し間違いを防止
@@ -122,15 +123,30 @@ export async function deleteSchedule(uid: string, id: string): Promise<void> {
 export async function getSchedules(uid: string): Promise<Schedule[]> {
   // どの場所からデータを取得するか指定
   const schedulesRef = collection(db, "users", uid, "schedules");
-  // 予定を取得する際にdateが古い順になるように指定→カレンダーや一覧では日付が時間の流れと同じ向きに並んだ方が読みやすいから
-  // 同じ日の中の開始時刻の順は、取ってきた後に並べ替える（dateとstartTimeの両方で並べると、DBで組み合わせの索引が要るため）
-  const schedulesQuery = query(schedulesRef, orderBy("date", "asc"));
   // 実際に予定を取得する
-  const snapshot = await getDocs(schedulesQuery);
+  const snapshot = await getDocs(schedulesRef);
   // Firebaseから取得したドキュメントはIDとDATAが別々になっているため、mapで一つのオブジェクトにする
   // docsはFirebaseが決めたプロパティ
-  return snapshot.docs.map((doc) => ({
+  const schedules = snapshot.docs.map((doc) => ({
     id: doc.id,
     ...(doc.data() as ScheduleInput),
   }));
+  // getCompanySchedulesと同じように関数の中で並べ替えを行う
+  // 日付と開始時刻の古い順にする。カレンダーや一覧では、時間の流れと同じ向きに並んだ方が読みやすいから
+  return sortDateAndStartTimeSchedules(schedules);
+}
+
+// 企業の予定一覧を取得する関数
+export async function getCompanySchedules(uid: string, companyId: string): Promise<Schedule[]> {
+  const schedulesRef = collection(db, "users", uid, "schedules");
+  // whereで予定のcompanyIdが、受け取った企業のIDと一致するものだけを取ってくる
+  // orderByはwhereと一緒に使うと索引を別で作る必要があるため、取得した後のJavaScriptで並べる
+  const schedulesQuery = query(schedulesRef, where("companyId", "==", companyId));
+  const snapshot = await getDocs(schedulesQuery);
+  const companySchedules = snapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...(doc.data() as ScheduleInput),
+  }));
+  // 日付と開始時刻の順に並べた予定を返す
+  return sortDateAndStartTimeSchedules(companySchedules);
 }
