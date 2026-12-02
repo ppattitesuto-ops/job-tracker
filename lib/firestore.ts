@@ -6,7 +6,7 @@ import type { Company, CompanyInput, CompanyStatus } from "@/types/company";
 import type { Schedule, ScheduleInput } from "@/types/schedule";
 // collection():どこにデータがあるかを示す関数（複数を指定）→getDocsを使う
 // doc():どこにデータがあるかを示す関数(一つを指定)→getDocを使う
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { sortDateAndStartTimeSchedules } from "@/lib/schedule";
 
@@ -73,10 +73,25 @@ export async function updateCompany(uid: string, id: string, data: CompanyInput)
   await updateDoc(companyRef, data);
 }
 
-// 企業情報を削除する関数(「予定、振り返り」を追加した後には、companyIdで紐づく予定、振り返りも一緒に削除する)
-export async function deleteCompany(uid: string, id: string): Promise<void> {
-  const companyRef = doc(db, "users", uid, "companies", id);
-  await deleteDoc(companyRef);
+// 企業を連鎖削除する関数→今は企業と予定だけ(フェーズ４で振り返りも一緒に削除する)
+export async function cascadeDeleteCompany(uid: string, companyId: string): Promise<void> {
+  const companySchedules = await getCompanySchedules(uid, companyId);
+  // writeBatchは空の書き込みの塊を一つ返す（かごを用意する）→読んだ値によらず、決まった書き込みをまとめて行うために使う
+  // 書き込みの上限は500件まで、企業で１件使うので残りは499件
+  // dbはどのデータベースに送るためのかごかを決める（このアプリが使うFirestore）
+  const batch = writeBatch(db);
+  // 企業のデータを削除する際の参照を示す
+  const companyRef = doc(db, "users", uid, "companies", companyId);
+  // batch.delete(消す場所)で削除を指示（予約をかごに入れる）
+  batch.delete(companyRef);
+  // 予定一つ一つに対して、参照と削除（予約をかごに入れる）を指示
+  companySchedules.forEach((schedule) => {
+    const scheduleRef = doc(db, "users", uid, "schedules", schedule.id);
+    batch.delete(scheduleRef);
+  });
+  // commit()でかごに入った予約を実行（かごの中身を1回で送る。）→全部消えるか、一つも消えないか。中途半端には終わらない
+  // 探してから消すまでの間に足された予定は、消えずに残る。そのときは予定の詳細で「企業が見つかりません」と出して個別に消せる
+  await batch.commit();
 }
 
 // ⭐︎⭐︎ここから予定
