@@ -467,6 +467,16 @@
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
+    scroll-margin-top: 1.5rem;
+  }
+
+  .decision-no {
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    margin-bottom: -0.4rem;
   }
 
   .decision h3 {
@@ -562,10 +572,10 @@
       誤解の記録こそが、後から見返したときに最も価値を持つため。
     </p>
     <div class="meta">
-      <span>最終更新 <b>2026-11-30</b></span>
-      <span>エントリ <b>142</b></span>
-      <span>決定記録 <b>77</b></span>
-      <span>進捗 <b>フェーズ3：企業の詳細の予定の一覧（PR4-1） → 連鎖削除（PR4-2）へ</b></span>
+      <span>最終更新 <b>2026-12-03</b></span>
+      <span>エントリ <b>145</b></span>
+      <span>決定記録 <b>80</b></span>
+      <span>進捗 <b>フェーズ3：連鎖削除（PR4-2）でフェーズ3のコードが完成 → フェーズ4（振り返り）へ</b></span>
     </div>
   </header>
 
@@ -714,6 +724,9 @@
       <li><a href="#e140">予定を並べる関数：<code>=</code> はコピーしない、<code>{ ... }</code> は配列ではない</a></li>
       <li><a href="#e141">企業の詳細の予定の一覧：その画面の事実に合わせた文</a></li>
       <li><a href="#e142">1文字で別の関数になる：コミットとブランチの言葉</a></li>
+      <li><a href="#e143">連鎖削除：全部消えるか、何も消えないか（<code>writeBatch</code>）</a></li>
+      <li><a href="#e144">連鎖削除の関数：名前・<code>await</code>・古い関数の消し方</a></li>
+      <li><a href="#e145">確認ダイアログの件数と、1つのコミットにまとめる理由</a></li>
     </ol>
   </nav>
 
@@ -9570,6 +9583,161 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </div>
     </article>
 
+    <!-- 143 -->
+    <article class="entry" id="e143">
+      <div class="entry-no">143</div>
+      <div class="entry-body">
+        <h2>連鎖削除：全部消えるか、何も消えないか（<code>writeBatch</code>）</h2>
+
+        <p>
+          企業を削除したら、その企業の予定も一緒に消す（決定記録35）。Firestore は参照先を消しても<strong>自動では消さない</strong>ので、<code>getCompanySchedules</code> でその企業の予定を探して、自分で消す。
+          企業1件と予定が何件か、という<strong>いくつものデータ</strong>を消すので、途中で失敗したときにどうなるかを先に考えた。
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col"></th><th scope="col">(a) 1件ずつ <code>deleteDoc</code></th><th scope="col">(b) <code>writeBatch</code> でまとめて（採用）</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">途中で通信が切れると</th><td>予定の一部だけが消え、企業は残る<strong>中途半端な状態</strong>になりうる</td><td><strong>全部消えるか、何も消えないか</strong>。中途半端にならない</td></tr>
+              <tr><th scope="row">消す順番</th><td>大事。企業を先に消して予定の途中で失敗すると、残った予定は企業の詳細からたどれない</td><td>関係ない（1回でまとめて送る）</td></tr>
+              <tr><th scope="row">失敗した後</th><td>もう一度押せば残りが消える（<code>deleteDoc</code> は冪等）</td><td>何も消えていないので、もう一度押すだけ</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正：「トランザクション」の意味</div>
+          <dl class="wrong-right">
+            <dt>(a) を採用すると、<strong>トランザクションのように</strong>途中で失敗して中途半端になる</dt>
+            <dd>
+              逆。トランザクションは「<strong>全部成功するか、何も起きないか</strong>」を保証する仕組みの名前で、中途半端にならない側（(b) の側）の言葉。(a) は、トランザクションのような保証が<strong>無い</strong>から中途半端になりうる
+            </dd>
+          </dl>
+          <p>
+            Firestore には、この保証を持つ仕組みが2つある。インストールされている型定義（<code>node_modules/@firebase/firestore/dist/index.d.ts</code>）のコメントで確かめた。
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">仕組み</th><th scope="col">向いている場面</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">トランザクション</th><td><strong>読んだ値によって</strong>書き込む内容を変えるとき（在庫を読んで、残っていれば1つ減らす など）</td></tr>
+                <tr><th scope="row"><code>writeBatch</code></th><td>読んだ値によらず、決まった書き込みを<strong>まとめて</strong>行うとき。今回は消すものが先に決まっているのでこちら</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            同じコメントに「1つの <code>WriteBatch</code> で行える書き込みは <strong>500</strong> まで」とある。企業も1件に数えるので、予定は499件まで。超えると <code>commit</code> が失敗し、何も消えない。1社でそこまで予定は入らないので受け入れる。
+          </p>
+        </div>
+
+        <div class="note check">
+          <div class="note-label"><code>writeBatch</code> は買い物かご</div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">手順</th><th scope="col">コード</th><th scope="col">起きること</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">かごを用意する</th><td><code>writeBatch(db)</code></td><td>空のかごができる。手元で作るだけで通信しないので、<code>await</code> は要らない。<code>db</code> は「どのデータベースに送るかごか」</td></tr>
+                <tr><th scope="row">かごに入れる</th><td><code>batch.delete(消す場所)</code></td><td>「これを消す」という<strong>予約</strong>。まだ消えていない。入れた順番は関係ない</td></tr>
+                <tr><th scope="row">レジに持っていく</th><td><code>await batch.commit()</code></td><td>かごの中身を<strong>1回で</strong>送る。通信が起きるのはここだけ</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            探してから <code>commit</code> するまでの間に、別のタブでその企業の予定が足されると、その予定は消えずに残る。予定の詳細で「企業が見つかりません」と出して個別に消せる（決定記録50）ので、受け入れる。
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <!-- 144 -->
+    <article class="entry" id="e144">
+      <div class="entry-no">144</div>
+      <div class="entry-body">
+        <h2>連鎖削除の関数：名前・<code>await</code>・古い関数の消し方</h2>
+
+        <div class="note check">
+          <div class="note-label">名前に、消えるものを並べない</div>
+          <p>
+            「企業と予定を消す」のように消えるものを名前に並べると、フェーズ4で振り返りも消すようになったとき、<strong>名前を変えて、呼ぶ所も直す</strong>ことになる。名前は「連鎖して消す」ことだけを表す <code>cascadeDeleteCompany</code> にし、何が消えるかは関数のコメントに書く。フェーズ4では中身とコメントだけを直せばよい。
+            前の <code>deleteCompany</code> は、もう企業だけを消す使い方が無いので消した。消すと typecheck が、まだ呼んでいる所（企業の詳細ページ）を<strong>直す場所の一覧</strong>として示した。
+          </p>
+        </div>
+
+        <div class="note fix">
+          <div class="note-label">誤解と訂正</div>
+          <dl class="wrong-right">
+            <dt><code>const scheduleaData = getCompanySchedules(uid, id);</code></dt>
+            <dd><code>async</code> の関数は、値ではなく「<strong>あとで値が入る箱</strong>」（<code>Promise</code>）を返す。<code>await</code> を付けないと箱のほうが入り、予定を1件ずつ消そうとしたところで止まる</dd>
+            <dt>古い <code>deleteCompany</code> を <code>//</code> で残す</dt>
+            <dd>コメントにして残したコードは、「まだ使うのか、戻す予定があるのか」と読む人を迷わせる。前の形は <strong>Git の履歴</strong>に残っているので、見たければ <code>git log</code> や <code>git show</code> で見られる。消す</dd>
+          </dl>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">名前で直したこと</div>
+          <ul>
+            <li>打ち間違い：<code>cascadeDeleteCompnay</code>（Company）、<code>scheduleaData</code>、<code>assenbledData</code>（assembled）、<code>ccascade</code>（ブランチ名）、<code>confirmDaialog…</code>（Dialog）。関数の名前を打ち間違えると、呼ぶ所でも同じ間違いを打つことになる</li>
+            <li><code>writeBatch</code> が返すのはデータではなく<strong>書き込みのかたまり</strong>なので <code>batch</code>。作った時点では空なので「組み立てた（assembled）」も合わない。<code>Batch</code> と大文字で始めたのも、変数は小文字で始める決まりに直した</li>
+            <li>引数 <code>id</code> は、企業と予定の<strong>両方の ID</strong> を扱う関数では、どちらか迷う。<code>companyId</code></li>
+            <li>ブランチ名 <code>feat/delete-company-ccascade-delete-schedules</code> は <code>delete</code> が2回重なる。<code>feat/cascade-delete-company-and-schedules</code>。種別は、学習者の理由「今まで企業だけの削除だったのが、紐づく予定も消える新しい動きになる」から <code>feat</code>（決定記録35で、予定のコレクションを作るときに作ると予定していた）</li>
+          </ul>
+        </div>
+
+        <div class="note talk">
+          <div class="note-label">コメントに書くのは「なぜ」</div>
+          <p>
+            上限を超えたらどうなるかもコメントに書く、と講師がすすめたのに対し、学習者は「全ての失敗にコメントを残すとコードがコメントだらけで見にくい。コメントには<strong>なぜそうしたか</strong>を書くべきで、起こりうる失敗は PR に書けばいい」と判断した。
+            コードには上限（500）があることだけを残し、超えたときの動きと受け入れる理由は、PR の本文と決定記録に書いた。
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <!-- 145 -->
+    <article class="entry" id="e145">
+      <div class="entry-no">145</div>
+      <div class="entry-body">
+        <h2>確認ダイアログの件数と、1つのコミットにまとめる理由</h2>
+
+        <p>
+          今までのダイアログの文「本当に〇〇を削除しますか？この操作は取り消せません。」からは、予定も消えることが分からない。仕様書 3-6 の「何が削除されるのかを明示する」を満たすため、件数を出した。
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">その企業の予定</th><th scope="col">出す文</th><th scope="col">学習者の理由</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1件以上</th><td>予定○件も一緒に削除されます</td><td>何が一緒に消えるかをそのまま示す</td></tr>
+              <tr><th scope="row">0件</th><td>この企業の予定はありません</td><td>紐づく予定が無いと分かれば、消えるのは企業だけだと伝わる</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note check">
+          <div class="note-label">件数は state から数える</div>
+          <p>
+            PR4-1 で、このページはもうその企業の予定を <code>schedules</code> に持っている。取り直さずに <code>schedules.length</code> を使う。件数は予定の配列から<strong>いつでも計算できる値</strong>なので、別の state にしない（PR3-2 で、予定のある日の <code>Set</code> を描画のたびに作ったのと同じ考え方）。
+            出し分けはこのページの書き方にそろえ、<code>return</code> の前で <code>dialogSchedulesContent</code> に決めた。1行に収まる JSX なので <code>( )</code> で囲まず、<code>;</code> で終える。ダイアログの文は <code>&lt;div&gt;</code> から <code>&lt;p&gt;</code> にした。
+          </p>
+          <p>
+            名前の付け方：英語は<strong>後ろの言葉が本体</strong>で、前の言葉はそれを説明する。<code>schedulesDialogContent</code> は「予定のダイアログの中身」（予定専用のダイアログがあるように読める）、<code>dialogSchedulesContent</code> は「ダイアログの、予定の中身」。一覧の <code>schedulesContent</code> と並べても区別できる。
+          </p>
+        </div>
+
+        <div class="note warn">
+          <div class="note-label">連鎖削除と件数を、1つのコミットにした理由</div>
+          <p>
+            別々にして、後で連鎖削除のコミットだけを取り消すと、ダイアログは「予定2件も一緒に削除されます」と出すのに<strong>実際には消えない</strong>。件数のコミットだけを取り消すと、<strong>何も言わずに</strong>予定を消すことになり、仕様書 3-6 を満たさない。
+            <strong>片方だけでは正しく動かない</strong>ので、取り消す単位も1つにした。「1つのコミットに1つの目的」の「目的」は、一緒でなければ成り立たない変更を1つと数える。
+          </p>
+<pre><code>feat: 企業を削除すると、その企業の予定も一緒に削除されるようにする
+
+writeBatchを使って、全部消えるか、何も消えないかのどちらかにして、中途半端な状態が起きないようにする。確認ダイアログには削除される予定の件数を出す</code></pre>
+          <p>
+            最初は「企業詳細ページで企業の連鎖削除と確認ダイアログの中身に予定の件数を追加する」と、2つを1行に詰めていた。1行目は<strong>利用者から見た変化</strong>（作る人の言葉の「連鎖削除」ではなく、何が起きるか）を1つだけ、本文に<strong>どうやって</strong>と<strong>なぜ</strong>（全部消えるか何も消えないか）を書く。
+          </p>
+        </div>
+      </div>
+    </article>
+
   </main>
 
   <section class="open">
@@ -9625,9 +9793,11 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
     <p class="decisions-note">
       面接で最も聞かれるのは「なぜその設計にしたのか」。答えられるのは<strong>捨てた選択肢を覚えている人</strong>だけなので、
       採用しなかった案とその理由も残す。
+      番号は上から順に付けている。本文やエントリの「決定記録○」は、この番号を指す（2026-12-03 に付けた）。
     </p>
 
-    <div class="decision">
+    <div class="decision" id="d1">
+      <div class="decision-no">決定記録 1</div>
       <h3>ダークモードは v1 では実装しない</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9643,7 +9813,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d2">
+      <div class="decision-no">決定記録 2</div>
       <h3>フォントはシステムフォントに任せる（Webフォントを導入しない）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9669,7 +9840,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d3">
+      <div class="decision-no">決定記録 3</div>
       <h3>認証画面は <code>/login</code> という専用ページにする</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9696,7 +9868,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d4">
+      <div class="decision-no">決定記録 4</div>
       <h3>ログインと新規登録は、1画面のモード切り替えにする</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9723,7 +9896,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d5">
+      <div class="decision-no">決定記録 5</div>
       <h3>認証ガードはクライアント側で実装する（middleware を使わない）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9747,7 +9921,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d6">
+      <div class="decision-no">決定記録 6</div>
       <h3>ガードの置き場所は、ルートグループ <code>(protected)/</code> の <code>layout.tsx</code> にする</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9775,7 +9950,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d7">
+      <div class="decision-no">決定記録 7</div>
       <h3>Google 認証はポップアップ方式で実装する（リダイレクト方式を使わない）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9815,7 +9991,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d8">
+      <div class="decision-no">決定記録 8</div>
       <h3>GitHub への接続は SSH 鍵で行う（HTTPS + トークンを使わない）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9840,7 +10017,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d9">
+      <div class="decision-no">決定記録 9</div>
       <h3>セキュリティルールは Firebase CLI で反映する（コンソールへの貼り付けを採らない）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9870,7 +10048,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d10">
+      <div class="decision-no">決定記録 10</div>
       <h3>ブランチのマージは Pull Request を通す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -9897,7 +10076,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d11">
+      <div class="decision-no">決定記録 11</div>
       <h3><code>appliedAt</code> は Timestamp ではなく <code>YYYY-MM-DD</code> の文字列で持つ</h3>
       <dl>
         <dt>経緯</dt>
@@ -9931,7 +10111,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d12">
+      <div class="decision-no">決定記録 12</div>
       <h3>企業一覧は応募日の降順で並べる</h3>
       <dl>
         <dt>経緯</dt>
@@ -9950,7 +10131,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d13">
+      <div class="decision-no">決定記録 13</div>
       <h3>Firestore から読んだデータは <code>as</code> で型を付け、実行時の検証はしない</h3>
       <dl>
         <dt>前提</dt>
@@ -9987,7 +10169,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d14">
+      <div class="decision-no">決定記録 14</div>
       <h3>ローディング表示は <code>loading.tsx</code> ではなくコンポーネント内の state で行う</h3>
       <dl>
         <dt>経緯</dt>
@@ -10027,7 +10210,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d15">
+      <div class="decision-no">決定記録 15</div>
       <h3>認証の3状態を <code>user</code> + <code>loading</code> の2フィールドで表す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10052,7 +10236,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d16">
+      <div class="decision-no">決定記録 16</div>
       <h3>コミットメッセージに絵文字（gitmoji）を使わない</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10068,7 +10253,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d17">
+      <div class="decision-no">決定記録 17</div>
       <h3>入力エラーは <code>Partial&lt;Record&lt;keyof CompanyInput, string&gt;&gt;</code> で持つ</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10093,7 +10279,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d18">
+      <div class="decision-no">決定記録 18</div>
       <h3>ブラウザの標準検証を切る（<code>&lt;form noValidate&gt;</code>）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10119,7 +10306,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d19">
+      <div class="decision-no">決定記録 19</div>
       <h3>検証結果を表示するのは、一度送信を試みた後から（<code>hasSubmitted</code>）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10143,7 +10331,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d20">
+      <div class="decision-no">決定記録 20</div>
       <h3>正規化は <code>handleSubmit</code> で1回だけ行い、検証と保存に同じ値を渡す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10173,7 +10362,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d21">
+      <div class="decision-no">決定記録 21</div>
       <h3>選考ステータスの必須チェックは書かない（仕様書との不一致）</h3>
       <dl>
         <dt>仕様書の記述</dt>
@@ -10196,7 +10386,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d22">
+      <div class="decision-no">決定記録 22</div>
       <h3>選考ステータスだけは、詳細ページでその場で更新する</h3>
       <dl>
         <dt>経緯</dt>
@@ -10229,7 +10420,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d23">
+      <div class="decision-no">決定記録 23</div>
       <h3>存在しない ID は <code>null</code> を返し、「見つかりません」を表示する</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10262,7 +10454,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d24">
+      <div class="decision-no">決定記録 24</div>
       <h3>URL の protocol 判定を <code>lib/validation.ts</code> に切り出す</h3>
       <dl>
         <dt>経緯</dt>
@@ -10304,7 +10497,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d25">
+      <div class="decision-no">決定記録 25</div>
       <h3>保存済みの <code>jobUrl</code> を、表示側でも検証する</h3>
       <dl>
         <dt>経緯</dt>
@@ -10343,7 +10537,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d26">
+      <div class="decision-no">決定記録 26</div>
       <h3>Firestore のオフライン時の挙動を、いまは受け入れる</h3>
       <dl>
         <dt>問題</dt>
@@ -10372,7 +10567,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d27">
+      <div class="decision-no">決定記録 27</div>
       <h3>rest と一緒に分割した変数の未使用警告は、ESLint の設定で一括して許す</h3>
       <dl>
         <dt>問題</dt>
@@ -10397,7 +10593,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d28">
+      <div class="decision-no">決定記録 28</div>
       <h3>登録・編集の共通フォームは、自分で state を持つ</h3>
       <dl>
         <dt>採用</dt>
@@ -10423,7 +10620,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d29">
+      <div class="decision-no">決定記録 29</div>
       <h3>共通部品は、プロジェクト直下の <code>components/</code> に置く</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10442,7 +10640,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d30">
+      <div class="decision-no">決定記録 30</div>
       <h3>共通フォームには <code>"use client"</code> を付けない</h3>
       <dl>
         <dt>理由</dt>
@@ -10461,7 +10660,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d31">
+      <div class="decision-no">決定記録 31</div>
       <h3>保存時に <code>user</code> が無ければ、<code>return</code> ではなく <code>throw</code> する</h3>
       <dl>
         <dt>問題</dt>
@@ -10487,7 +10687,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d32">
+      <div class="decision-no">決定記録 32</div>
       <h3>二重送信は、「保存済み」の state でボタンを止めて防ぐ</h3>
       <dl>
         <dt>問題</dt>
@@ -10524,7 +10725,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d33">
+      <div class="decision-no">決定記録 33</div>
       <h3>編集ページの lost update は、いまは受け入れる</h3>
       <dl>
         <dt>問題</dt>
@@ -10551,7 +10753,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d34">
+      <div class="decision-no">決定記録 34</div>
       <h3>削除の確認ダイアログは、HTML の <code>&lt;dialog&gt;</code> で作る</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10578,7 +10781,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d35">
+      <div class="decision-no">決定記録 35</div>
       <h3>企業を削除したら、紐づく予定・振り返りも一緒に削除する</h3>
       <dl>
         <dt>経緯</dt>
@@ -10606,10 +10810,15 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
           Firestore は<strong>自動で連鎖削除しない</strong>。<code>companyId</code> で検索して自分で消す。
           確認ダイアログには<strong>「予定2件・振り返り1件も削除されます」と件数を出す</strong>——何が消えるかを明示するのは仕様書3-6 の要求でもある。
         </dd>
+        <dt>PR4-2 で追記</dt>
+        <dd>
+          予定の連鎖削除を作った。<code>getCompanySchedules</code> で探し、<code>writeBatch</code> で企業と予定を<strong>全部消すか、何も消さないか</strong>のどちらかで消す（決定記録78）。関数は <code>cascadeDeleteCompany</code>（決定記録79）。確認ダイアログには予定の件数を出す（決定記録80）。振り返りは、フェーズ4で同じ関数に足す。
+        </dd>
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d36">
+      <div class="decision-no">決定記録 36</div>
       <h3><code>loading.tsx</code> と <code>error.tsx</code> は、<code>(protected)</code> に1組だけ置く</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10637,7 +10846,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d37">
+      <div class="decision-no">決定記録 37</div>
       <h3><code>error.tsx</code> は <code>retry</code> と、ダッシュボードへの出口を持つ。原因はコンソールにだけ出す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10660,7 +10870,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d38">
+      <div class="decision-no">決定記録 38</div>
       <h3>見た目は「土台だけ先に」作り、画面全体の仕上げはフェーズ5に残す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10681,7 +10892,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d39">
+      <div class="decision-no">決定記録 39</div>
       <h3>7つのステータスを、4つの段階・4色に割り当てる</h3>
       <dl>
         <dt>経緯</dt>
@@ -10706,7 +10918,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d40">
+      <div class="decision-no">決定記録 40</div>
       <h3>段階の名前は英語のコード、ステータスは日本語のまま</h3>
       <dl>
         <dt>経緯</dt>
@@ -10726,7 +10939,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d41">
+      <div class="decision-no">決定記録 41</div>
       <h3>ボタンは4つの <code>variant</code> に限り、<code>className</code> を受け付けず、<code>type</code> を必須にする</h3>
       <dl>
         <dt>種類</dt>
@@ -10753,7 +10967,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d42">
+      <div class="decision-no">決定記録 42</div>
       <h3>ログイン画面は、Google を上に置き「または」で区切る。個人名入りのボタンは作らない</h3>
       <dl>
         <dt>並べ方</dt>
@@ -10787,7 +11002,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d43">
+      <div class="decision-no">決定記録 43</div>
       <h3>デプロイを、フェーズ5より前に行う</h3>
       <dl>
         <dt>経緯</dt>
@@ -10810,7 +11026,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d44">
+      <div class="decision-no">決定記録 44</div>
       <h3>2回目の Esc でダイアログが閉じるのを、開き直して抵抗しない</h3>
       <dl>
         <dt>問題</dt>
@@ -10827,7 +11044,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d45">
+      <div class="decision-no">決定記録 45</div>
       <h3>環境変数を確かめる仕組みは、このアプリでは入れず、次のアプリで作る</h3>
       <dl>
         <dt>経緯</dt>
@@ -10862,7 +11080,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d46">
+      <div class="decision-no">決定記録 46</div>
       <h3>予定の企業（<code>companyId</code>）は必須にする</h3>
       <dl>
         <dt>経緯</dt>
@@ -10886,7 +11105,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d47">
+      <div class="decision-no">決定記録 47</div>
       <h3>予定の入力の決まり：時刻・持ち物・場所</h3>
       <dl>
         <dt>時刻</dt>
@@ -10925,7 +11145,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d48">
+      <div class="decision-no">決定記録 48</div>
       <h3>フェーズ3は機能ごとに縦に切り、仕様書と順番を変える</h3>
       <dl>
         <dt>経緯</dt>
@@ -10973,7 +11194,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d49">
+      <div class="decision-no">決定記録 49</div>
       <h3>企業の一覧はページが取り、フォームには選択肢として渡す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -10989,7 +11211,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d50">
+      <div class="decision-no">決定記録 50</div>
       <h3>予定詳細の「企業が見つかりません」は、連鎖削除の後も残す</h3>
       <dl>
         <dt>表示</dt>
@@ -11007,7 +11230,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d51">
+      <div class="decision-no">決定記録 51</div>
       <h3>予定の削除の確認ダイアログは、日付・時刻・企業名・種別で示す</h3>
       <dl>
         <dt>経緯</dt>
@@ -11025,7 +11249,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d52">
+      <div class="decision-no">決定記録 52</div>
       <h3>予定を削除した後は、PR3 まで仮にダッシュボードへ移る</h3>
       <dl>
         <dt>経緯</dt>
@@ -11049,7 +11274,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d53">
+      <div class="decision-no">決定記録 53</div>
       <h3>編集ページで企業が見つからない予定は、企業を空にして選び直させる</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11064,7 +11290,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d54">
+      <div class="decision-no">決定記録 54</div>
       <h3>カレンダー（PR3）を、表示（PR3-1）と予定との組み合わせ（PR3-2）に分ける</h3>
       <dl>
         <dt>中身</dt>
@@ -11087,7 +11314,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d55">
+      <div class="decision-no">決定記録 55</div>
       <h3>表示中の月は、1日にそろえた <code>Date</code> で持つ（持つ場所は PR3-2 でページから Calendar に移した）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11112,7 +11340,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d56">
+      <div class="decision-no">決定記録 56</div>
       <h3>カレンダーの見た目：日曜始まり、前後の月は出さない、今日は太字と線</h3>
       <dl>
         <dt>週の始まり</dt>
@@ -11129,7 +11358,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d57">
+      <div class="decision-no">決定記録 57</div>
       <h3>日付の処理は <code>lib/date.ts</code> にまとめる</h3>
       <dl>
         <dt>中身</dt>
@@ -11144,7 +11374,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d58">
+      <div class="decision-no">決定記録 58</div>
       <h3>予定は全部取る（月の範囲で取るのは、次のアプリで学ぶ）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11164,7 +11395,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d59">
+      <div class="decision-no">決定記録 59</div>
       <h3>選んだ日は今日から始め、月を変えても残し、一覧の見出しに日付を出す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11185,7 +11417,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d60">
+      <div class="decision-no">決定記録 60</div>
       <h3>カレンダーのマスは、共通の <code>Button</code> ではなく素の <code>&lt;button&gt;</code> にする</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11199,7 +11432,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d61">
+      <div class="decision-no">決定記録 61</div>
       <h3>カレンダーのエンプティステート：全体で0件は案内と導線、選んだ日に0件は一文、月に0件は何も出さない</h3>
       <dl>
         <dt>中身</dt>
@@ -11222,7 +11456,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d62">
+      <div class="decision-no">決定記録 62</div>
       <h3>詳細から戻ると、表示中の月と選んだ日が今日に戻ることを、いまは受け入れる</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11243,7 +11478,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d63">
+      <div class="decision-no">決定記録 63</div>
       <h3>削除した後は <code>router.replace</code> で移る（予定も企業も）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11261,7 +11497,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d64">
+      <div class="decision-no">決定記録 64</div>
       <h3>「見つかりません」の文をそろえ、その種類の一覧へ戻るリンクを置く</h3>
       <dl>
         <dt>中身</dt>
@@ -11276,7 +11513,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d65">
+      <div class="decision-no">決定記録 65</div>
       <h3>PR3-3（仮のものの差し替え）と PR3-4（アプリ全体のナビゲーション）に分ける</h3>
       <dl>
         <dt>経緯</dt>
@@ -11296,7 +11534,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d66">
+      <div class="decision-no">決定記録 66</div>
       <h3>登録の入口の抜けを、ナビゲーション（PR3-4）より先に小さな PR で直す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11312,7 +11551,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d67">
+      <div class="decision-no">決定記録 67</div>
       <h3>登録のリンクは、データがあるときだけ一覧の見出しの近くに出す（0件のときはエンプティステートが入口）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11333,7 +11573,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d68">
+      <div class="decision-no">決定記録 68</div>
       <h3>ナビゲーションに並べるもの：ホーム・企業・予定（振り返りはフェーズ4で足す）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11351,7 +11592,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d69">
+      <div class="decision-no">決定記録 69</div>
       <h3>リンクの文と見出しをそろえる：ホーム・企業・予定（仕様書と CLAUDE.md では「ダッシュボード」）</h3>
       <dl>
         <dt>中身</dt>
@@ -11373,7 +11615,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d70">
+      <div class="decision-no">決定記録 70</div>
       <h3>ヘッダーは <code>components/Header.tsx</code> に作り、<code>(protected)/layout.tsx</code> から使う</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11390,7 +11633,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d71">
+      <div class="decision-no">決定記録 71</div>
       <h3>今いる区分は <code>useSelectedLayoutSegment</code> で判定し、<code>aria-current="true"</code> と太字・下線・グレーの背景で示す</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11410,7 +11654,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d72">
+      <div class="decision-no">決定記録 72</div>
       <h3>サインアウトはヘッダーに置き（場所の並びの外、ボタン）、ホームはサーバーコンポーネントにする</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11427,7 +11672,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d73">
+      <div class="decision-no">決定記録 73</div>
       <h3>PR4（企業との紐付け）を、PR4-1（企業の詳細の予定の一覧）と PR4-2（連鎖削除）に分ける</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11440,7 +11686,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d74">
+      <div class="decision-no">決定記録 74</div>
       <h3>企業の予定は、<code>where</code> で取る関数 <code>getCompanySchedules</code> を作って取る</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11453,7 +11700,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d75">
+      <div class="decision-no">決定記録 75</div>
       <h3>予定を取る関数は、どちらも日付と開始時刻の順に並べて返す（<code>sortDateAndStartTimeSchedules</code>）</h3>
       <dl>
         <dt>捨てた案</dt>
@@ -11474,7 +11722,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d76">
+      <div class="decision-no">決定記録 76</div>
       <h3>企業の詳細の予定の一覧：日付・時刻・種別を出し、0件のときだけ登録のリンクを出す</h3>
       <dl>
         <dt>中身</dt>
@@ -11495,7 +11744,8 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
       </dl>
     </div>
 
-    <div class="decision">
+    <div class="decision" id="d77">
+      <div class="decision-no">決定記録 77</div>
       <h3>企業を選んだ状態で予定の登録ページを開く機能は、今は作らない</h3>
       <dl>
         <dt>中身</dt>
@@ -11505,6 +11755,61 @@ feat: 企業の詳細ページでその企業の予定一覧が見られるよ�
         <dt>作るときに要ること</dt>
         <dd>
           <code>useSearchParams</code> で URL の値を読み、<code>&lt;Suspense&gt;</code> で囲む（<code>/schedule/new</code> は ○ なので、無いとビルドが失敗する。エントリ127）。URL は誰でも書き換えられるので、取ってきた企業の一覧に本当にあるかを確かめ、無ければ「選択してください」から始める。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision" id="d78">
+      <div class="decision-no">決定記録 78</div>
+      <h3>企業の連鎖削除は <code>writeBatch</code> で行う（全部消えるか、何も消えないか）</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd><b>(a)</b> 予定を1件ずつ <code>deleteDoc</code> してから、企業を消す</dd>
+        <dt>理由</dt>
+        <dd>
+          (a) は途中で失敗すると、予定の一部だけが消えて企業が残るような<strong>中途半端な状態</strong>になりうる。データを消す処理では、起きたときの直し方を考えるより、<strong>そもそも起こさない</strong>方が安全（エントリ143）。
+          消すものは先に決まっていて、読んだ値で書き込みを変えないので、トランザクションではなく <code>writeBatch</code>。
+        </dd>
+        <dt>受け入れること</dt>
+        <dd>
+          1つのかたまりは500件まで（企業を含む）。予定が499件を超えると <code>commit</code> が失敗し、何も消えない。1社でそこまで予定は入らない。
+          探してから消すまでの間に別のタブで足された予定は残るが、決定記録50の表示で扱える。どちらもコードのコメントではなく、ここと PR に書く（コメントには「なぜ」を書く。エントリ144）。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision" id="d79">
+      <div class="decision-no">決定記録 79</div>
+      <h3>連鎖削除の関数は <code>cascadeDeleteCompany</code>。消えるものは名前に並べず、コメントに書く</h3>
+      <dl>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> 今の <code>deleteCompany</code> の中身だけを変える
+          <b>(b)</b> 「企業と予定を消す」のように、消えるものを名前に並べる
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          (a) は、名前から予定も消えることが分からない。(b) は、フェーズ4で振り返りも消すようになったとき、名前を変えて呼ぶ所も直すことになる。
+          「連鎖して消す」ことだけを名前にすれば、名前で予定も消えうると分かり、フェーズ4では中身とコメントだけを直せばよい。前の <code>deleteCompany</code> は、企業だけを消す使い方がもう無いので消した（コメントにして残さない。前の形は Git の履歴にある）。
+        </dd>
+      </dl>
+    </div>
+
+    <div class="decision" id="d80">
+      <div class="decision-no">決定記録 80</div>
+      <h3>削除の確認ダイアログに、一緒に消える予定の件数を出す（0件なら「この企業の予定はありません」）</h3>
+      <dl>
+        <dt>中身</dt>
+        <dd>1件以上なら「予定○件も一緒に削除されます」、0件なら「この企業の予定はありません」。件数はページの <code>schedules</code> から数える（取り直さない、別の state にしない）。</dd>
+        <dt>捨てた案</dt>
+        <dd>
+          <b>(a)</b> 0件のときは、件数の文を出さない
+          <b>(b)</b> 0件のときも「予定0件も削除されます」と出す
+        </dd>
+        <dt>理由</dt>
+        <dd>
+          仕様書 3-6 の「何が削除されるのかを明示する」。0件のときは、紐づく予定が無いと分かれば、消えるのは企業だけだと伝わる（(a)・(b) より分かりやすい）。
+          連鎖削除と件数は、片方だけでは正しく動かないので<strong>1つのコミット</strong>にした（エントリ145）。
         </dd>
       </dl>
     </div>
