@@ -2,7 +2,7 @@
 
 import Button from "@/components/Button";
 import { useAuth } from "@/contexts/AuthContext";
-import { deleteCompany, getCompany, getCompanySchedules, updateCompanyStatus } from "@/lib/firestore";
+import { cascadeDeleteCompany, getCompany, getCompanySchedules, updateCompanyStatus } from "@/lib/firestore";
 import { isHttpUrl } from "@/lib/validation";
 import { COMPANY_STATUSES } from "@/types/company";
 import type { Company, CompanyStatus } from "@/types/company";
@@ -105,7 +105,7 @@ export default function CompanyPage() {
     setDeleting(true);
     setDeleteError("");
     try {
-      await deleteCompany(user.uid, paramsId);
+      await cascadeDeleteCompany(user.uid, paramsId);
       // 消した後に企業一覧へ遷移する→削除した企業の詳細ページを履歴に残さないreplaceを採用
       router.replace("/companies");
       // 成功したら画面を離れる前提なのでtrueからfalseに戻さない
@@ -168,6 +168,15 @@ export default function CompanyPage() {
     );
   }
 
+  // 確認ダイアログで企業と一緒に削除する予定について文を出し分ける
+  let dialogSchedulesContent;
+  // すでに企業の予定はstateで取り出しているのでそこから件数を計算する
+  if (schedules.length === 0) {
+    dialogSchedulesContent = <p>この企業の予定はありません</p>;
+  } else {
+    dialogSchedulesContent = <p>予定{schedules.length}件も一緒に削除されます</p>;
+  }
+
   return (
     <div>
       <h1>企業情報の詳細</h1>
@@ -175,7 +184,8 @@ export default function CompanyPage() {
       <Button variant="dangerOutline" type="button" onClick={openDialog}>削除</Button>
       {/* ref={dialogRef}と書くことでリアクトが要素(<dialog>)を箱(dialogRef.current)に入れてくれる */}
       <dialog ref={dialogRef} onCancel={cancelDialog}>
-        <div>本当に{company.name}を削除しますか？この操作は取り消せません。</div>
+        <p>本当に{company.name}を削除しますか？この操作は取り消せません。</p>
+        {dialogSchedulesContent}
         {/* buttonは既定のtypeがsubmitになる。だから何も指定しない=送信ボタンになってしまうため、今後<form>を導入した場合にページの際読み込みが入ってしまう。なのでbuttonはtypeを明示的に毎回示すようにする */}
         <Button variant="secondary" type="button" onClick={closeDialog} disabled={deleting || hasDeleted}>キャンセル</Button>
         <Button variant="danger" type="button" onClick={handleDelete} disabled={deleting || hasDeleted}>削除する</Button>
